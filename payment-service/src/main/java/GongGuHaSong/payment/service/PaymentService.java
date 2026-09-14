@@ -194,9 +194,9 @@ public class PaymentService {
                 }
             }
 
-            // 0. 주문 적립 포인트 회수 — 시도 단위 키
+            // 0. 주문 적립 포인트 회수 — 주문 단위 키 (적립은 주문 확정 때 한 번만 들어오므로 회수도 1회)
             int earnedPoints = quantity * 100;
-            String revokeKey = CompensationService.attemptScopedKey(orderId, attemptId, "POINT_EARN_REVOKE");
+            String revokeKey = CompensationService.orderScopedKey(orderId, "POINT_EARN_REVOKE");
             try {
                 pointRestClient.usePoints(userId, earnedPoints, title + " 결제 실패 적립 회수", revokeKey);
                 log.info("[SAGA] 보상: 적립 포인트 {}P 회수", earnedPoints);

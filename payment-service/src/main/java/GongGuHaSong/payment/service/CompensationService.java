@@ -27,9 +27,10 @@ public class CompensationService {
     /**
      * 보상 멱등성 키 — 주문 단위.
      *
-     * 재고 차감처럼 **주문 하나당 한 번만 생기는** 보상에 쓴다.
-     * 같은 주문을 몇 번 재시도하든 order-service가 차감한 재고는 1회분이므로,
-     * 복구도 주문당 한 번이어야 한다.
+     * 재고 차감, 주문 적립처럼 **주문 하나당 한 번만 생기는** 보상에 쓴다.
+     * 같은 주문을 몇 번 재시도하든 order-service가 차감한 재고와 주문 확정 때 들어온 적립은
+     * 1회분이므로, 복구와 회수도 주문당 한 번이어야 한다.
+     * 적립 회수를 시도 단위로 잡으면 재시도마다 적립분이 다시 회수된다.
      */
     public static String orderScopedKey(String orderId, String type) {
         return orderId + ":" + type;
