@@ -6,11 +6,13 @@ import GongGuHaSong.payment.client.PointRestClient;
 import GongGuHaSong.payment.client.ProductRestClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Slf4j
 @Service
@@ -23,6 +25,10 @@ public class PaymentService {
     private final CardService cardService;
     private final HmacService hmacService;
     private final CompensationService compensationService;
+
+    /** 부하 테스트용 장애 주입 확률. 운영 기본값 0 (비활성) */
+    @Value("${payment.chaos.failure-rate:0}")
+    private double chaosFailureRate;
 
     /**
      * SAGA Orchestration 결제.
@@ -109,8 +115,13 @@ public class PaymentService {
 
             int finalAmount = totalAmount - pointUsed - cardAmount;
 
-            // 부하 테스트 시 클라이언트(k6) 측에서 결제 요청 타임아웃을 3초로 짧게 걸어
-            // 응답 지연 누적으로 인한 자연 실패를 유도 → SAGA 보상 동작을 검증한다.
+            // ── 장애 주입 (부하 테스트 전용, 기본 비활성) ──
+            // 포인트 차감 후 · 결제 저장 전에 확률적으로 실패시켜 SAGA 보상 경로를 실제로 태운다.
+            // 클라이언트(k6) 타임아웃만으로는 서버가 정상 완료해버려서 보상이 한 번도 실행되지 않는다.
+            //   PAYMENT_CHAOS_FAILURE_RATE=0.1 docker compose up -d payment-service
+            if (chaosFailureRate > 0 && ThreadLocalRandom.current().nextDouble() < chaosFailureRate) {
+                throw new IllegalStateException("장애 주입: 결제 저장 전 서버 오류 (부하 테스트)");
+            }
 
             // ── STEP 3: 결제 기록 저장 ──
             Payment payment = new Payment();
