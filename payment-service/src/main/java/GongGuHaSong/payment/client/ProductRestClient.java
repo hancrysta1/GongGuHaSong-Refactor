@@ -8,6 +8,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+
 @Slf4j
 @Component
 public class ProductRestClient {
@@ -22,6 +27,13 @@ public class ProductRestClient {
         factory.setReadTimeout(10000);
         this.restTemplate = new RestTemplate(factory);
         this.productServiceUrl = productServiceUrl;
+    }
+
+    /** 마감 판정 배치용 — 전체 공구 목록 (_id, title, min_count, finishDate) */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> findAllSells() {
+        Map<String, Object>[] sells = restTemplate.getForObject(productServiceUrl + "/sell/all", Map[].class);
+        return sells == null ? Collections.emptyList() : Arrays.asList(sells);
     }
 
     public void restoreStock(String productId, int amount) {

@@ -39,5 +39,9 @@ point-service:
 product-service:
   url: http://localhost:8082
 
+groupbuy:
+  settlement:
+    cron: "0 */5 * * * *"   # 마감 판정 배치 (Asia/Seoul)
+
 payment:
   secret-key: gongguhasong-payment-secret-key-2026
