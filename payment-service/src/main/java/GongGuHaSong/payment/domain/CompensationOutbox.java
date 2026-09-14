@@ -18,6 +18,7 @@ public class CompensationOutbox {
     private String type;          // POINT_RESTORE, CARD_REFUND, STOCK_RESTORE
     private int amount;
     private String targetId;      // cardId or productId
+    private String compensationKey;  // 즉시 보상이 사용한 멱등성 키 — 재시도가 그대로 재사용한다
     private String status;        // PENDING, COMPLETED, FAILED
     private int retryCount;
     private String errorMessage;

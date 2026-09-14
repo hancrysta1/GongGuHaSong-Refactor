@@ -25,17 +25,44 @@ public class CompensationService {
     private static final int MAX_RETRY = 5;
 
     /**
+     * 보상 멱등성 키 — 주문 단위.
+     *
+     * 재고 차감처럼 **주문 하나당 한 번만 생기는** 보상에 쓴다.
+     * 같은 주문을 몇 번 재시도하든 order-service가 차감한 재고는 1회분이므로,
+     * 복구도 주문당 한 번이어야 한다.
+     */
+    public static String orderScopedKey(String orderId, String type) {
+        return orderId + ":" + type;
+    }
+
+    /**
+     * 보상 멱등성 키 — 결제 시도 단위.
+     *
+     * 포인트 차감처럼 **결제를 재시도할 때마다 새로 생기는** 보상에 쓴다.
+     * 주문 단위로 잡으면 1차 시도의 복구가 키를 선점해서, 2차 시도에서 차감된 포인트가
+     * "이미 복구했다"며 건너뛰어져 그대로 유실된다.
+     *
+     * 어느 쪽이든 즉시 보상과 Outbox 재시도는 같은 키를 공유한다. 그래서 "상대 서비스에서는
+     * 커밋됐는데 응답만 유실된" 경우에도 재시도가 잔액/재고를 두 번 건드리지 않는다.
+     */
+    public static String attemptScopedKey(String orderId, String attemptId, String type) {
+        return orderId + ":" + attemptId + ":" + type;
+    }
+
+    /**
      * 보상 실패 건을 outbox에 저장한다.
      * SAGA catch 블록에서 보상 호출이 실패했을 때 호출된다.
      */
     public void saveFailedCompensation(String orderId, String userId, String type,
-                                        int amount, String targetId, String errorMessage) {
+                                        int amount, String targetId, String compensationKey,
+                                        String errorMessage) {
         CompensationOutbox outbox = new CompensationOutbox();
         outbox.setOrderId(orderId);
         outbox.setUserId(userId);
         outbox.setType(type);
         outbox.setAmount(amount);
         outbox.setTargetId(targetId);
+        outbox.setCompensationKey(compensationKey);
         outbox.setStatus("PENDING");
         outbox.setRetryCount(0);
         outbox.setErrorMessage(errorMessage);
@@ -54,23 +81,26 @@ public class CompensationService {
             .findByStatusAndRetryCountLessThan("PENDING", MAX_RETRY);
 
         for (CompensationOutbox outbox : pendings) {
+            // 즉시 보상이 쓴 키를 그대로 재사용한다 (키를 여기서 다시 만들면 시도 단위 키가 깨진다)
+            String key = outbox.getCompensationKey();
             try {
                 switch (outbox.getType()) {
                     case "POINT_RESTORE":
                         pointRestClient.cancelPoints(
                             outbox.getUserId(), outbox.getAmount(),
-                            "OUTBOX 재시도 포인트 복구 (orderId=" + outbox.getOrderId() + ")");
+                            "OUTBOX 재시도 포인트 복구 (orderId=" + outbox.getOrderId() + ")", key);
                         break;
                     case "CARD_REFUND":
+                        // 같은 프로세스 안의 DB 연산이라 "성공했는데 응답만 유실" 되는 구간이 없다 → 키 불필요
                         cardService.refundCardPayment(outbox.getTargetId(), outbox.getAmount());
                         break;
                     case "STOCK_RESTORE":
-                        productRestClient.restoreStock(outbox.getTargetId(), outbox.getAmount());
+                        productRestClient.restoreStock(outbox.getTargetId(), outbox.getAmount(), key);
                         break;
                     case "POINT_EARN_REVOKE":
                         pointRestClient.usePoints(
                             outbox.getUserId(), outbox.getAmount(),
-                            "OUTBOX 재시도 적립 회수 (orderId=" + outbox.getOrderId() + ")");
+                            "OUTBOX 재시도 적립 회수 (orderId=" + outbox.getOrderId() + ")", key);
                         break;
                 }
 

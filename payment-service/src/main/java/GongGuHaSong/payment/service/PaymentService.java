@@ -50,6 +50,10 @@ public class PaymentService {
             return existing.get();
         }
 
+        // 이 결제 시도를 식별한다. 포인트 보상 키는 시도 단위여야 하기 때문이다.
+        // (같은 주문을 재시도하면 포인트는 다시 차감되므로, 되돌릴 대상도 새로 생긴다)
+        String attemptId = UUID.randomUUID().toString().substring(0, 8);
+
         int totalAmount = quantity * unitPrice;
         int cardAmount = 0;
         String approvalNumber = null;
@@ -148,6 +152,8 @@ public class PaymentService {
 
         } catch (Exception e) {
             // ── SAGA 보상 트랜잭션 + Outbox 재시도 ──
+            // 즉시 보상과 Outbox 재시도는 같은 멱등성 키를 쓴다.
+            // 즉시 보상이 상대 서비스에서 커밋된 뒤 응답만 유실돼도 재시도가 이중 적용되지 않는다.
             log.warn("[SAGA] 결제 실패 → 보상 시작: {}", e.getMessage());
 
             // 3. 카드 환불
@@ -158,43 +164,46 @@ public class PaymentService {
                 } catch (Exception ex) {
                     log.error("[SAGA] 보상 실패 → Outbox 저장: 카드 환불");
                     compensationService.saveFailedCompensation(orderId, userId,
-                        "CARD_REFUND", cardAmount, cardId, ex.getMessage());
+                        "CARD_REFUND", cardAmount, cardId, null, ex.getMessage());
                 }
             }
 
-            // 2. 포인트 복구
+            // 2. 포인트 복구 — 시도 단위 키 (재시도할 때마다 차감이 새로 생기므로)
             if (pointDeducted) {
+                String key = CompensationService.attemptScopedKey(orderId, attemptId, "POINT_RESTORE");
                 try {
-                    pointRestClient.cancelPoints(userId, pointUsed, title + " 결제 실패 복구");
+                    pointRestClient.cancelPoints(userId, pointUsed, title + " 결제 실패 복구", key);
                     log.info("[SAGA] 보상: 포인트 {}P 복구", pointUsed);
                 } catch (Exception ex) {
                     log.error("[SAGA] 보상 실패 → Outbox 저장: 포인트 복구");
                     compensationService.saveFailedCompensation(orderId, userId,
-                        "POINT_RESTORE", pointUsed, null, ex.getMessage());
+                        "POINT_RESTORE", pointUsed, null, key, ex.getMessage());
                 }
             }
 
-            // 1. 재고 복구
+            // 1. 재고 복구 — 주문 단위 키 (재고를 차감한 건 주문 1회뿐이므로 복구도 1회)
             if (productId != null) {
+                String key = CompensationService.orderScopedKey(orderId, "STOCK_RESTORE");
                 try {
-                    productRestClient.restoreStock(productId, quantity);
+                    productRestClient.restoreStock(productId, quantity, key);
                     log.info("[SAGA] 보상: 재고 {}개 복구", quantity);
                 } catch (Exception ex) {
                     log.error("[SAGA] 보상 실패 → Outbox 저장: 재고 복구");
                     compensationService.saveFailedCompensation(orderId, userId,
-                        "STOCK_RESTORE", quantity, productId, ex.getMessage());
+                        "STOCK_RESTORE", quantity, productId, key, ex.getMessage());
                 }
             }
 
-            // 0. 주문 적립 포인트 회수
+            // 0. 주문 적립 포인트 회수 — 시도 단위 키
             int earnedPoints = quantity * 100;
+            String revokeKey = CompensationService.attemptScopedKey(orderId, attemptId, "POINT_EARN_REVOKE");
             try {
-                pointRestClient.usePoints(userId, earnedPoints, title + " 결제 실패 적립 회수");
+                pointRestClient.usePoints(userId, earnedPoints, title + " 결제 실패 적립 회수", revokeKey);
                 log.info("[SAGA] 보상: 적립 포인트 {}P 회수", earnedPoints);
             } catch (Exception ex) {
                 log.warn("[SAGA] 적립 회수 실패 → Outbox 저장");
                 compensationService.saveFailedCompensation(orderId, userId,
-                    "POINT_EARN_REVOKE", earnedPoints, null, ex.getMessage());
+                    "POINT_EARN_REVOKE", earnedPoints, null, revokeKey, ex.getMessage());
             }
 
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,

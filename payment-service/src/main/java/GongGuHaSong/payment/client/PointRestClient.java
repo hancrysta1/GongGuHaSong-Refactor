@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.HashMap;
 import java.util.Map;
 
 @Slf4j
@@ -35,6 +36,15 @@ public class PointRestClient {
         return headers;
     }
 
+    private Map<String, Object> body(String userId, int amount, String description, String idempotencyKey) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("userId", userId);
+        body.put("amount", amount);
+        body.put("description", description);
+        body.put("idempotencyKey", idempotencyKey);   // null이면 멱등성 검사 없음
+        return body;
+    }
+
     public Map getPoint(String userId) {
         try {
             HttpEntity<?> entity = new HttpEntity<>(closeHeaders());
@@ -48,10 +58,17 @@ public class PointRestClient {
     }
 
     public Map usePoints(String userId, int amount, String description) {
+        return usePoints(userId, amount, description, null);
+    }
+
+    /**
+     * @param idempotencyKey 보상 요청의 멱등성 키. 같은 키로 다시 들어오면 point-service가
+     *                       잔액을 건드리지 않고 현재 잔액을 반환한다 (재시도 중복 발송 방어).
+     */
+    public Map usePoints(String userId, int amount, String description, String idempotencyKey) {
         try {
-            Map<String, Object> body = Map.of(
-                "userId", userId, "amount", amount, "description", description);
-            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, closeHeaders());
+            HttpEntity<Map<String, Object>> entity =
+                new HttpEntity<>(body(userId, amount, description, idempotencyKey), closeHeaders());
             ResponseEntity<Map> res = restTemplate.exchange(
                 pointServiceUrl + "/point/use", HttpMethod.POST, entity, Map.class);
             log.info("포인트 차감 완료: userId={}, amount={}", userId, amount);
@@ -63,10 +80,13 @@ public class PointRestClient {
     }
 
     public Map cancelPoints(String userId, int amount, String description) {
+        return cancelPoints(userId, amount, description, null);
+    }
+
+    public Map cancelPoints(String userId, int amount, String description, String idempotencyKey) {
         try {
-            Map<String, Object> body = Map.of(
-                "userId", userId, "amount", amount, "description", description);
-            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, closeHeaders());
+            HttpEntity<Map<String, Object>> entity =
+                new HttpEntity<>(body(userId, amount, description, idempotencyKey), closeHeaders());
             ResponseEntity<Map> res = restTemplate.exchange(
                 pointServiceUrl + "/point/cancel", HttpMethod.POST, entity, Map.class);
             return res.getBody();
