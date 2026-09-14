@@ -22,7 +22,8 @@ public class Payment {
     private int pointUsed;
     private int cardAmount;
     private int finalAmount;
-    private String status;
+    private String productId;      // 마감 판정 배치가 공구별로 결제를 모으는 기준
+    private String status;         // COMPLETED(결제 완료) → SETTLED(공구 성사, 적립 확정) | REFUNDED
     private String paymentMethod;
     private String cardId;
     private String approvalNumber;

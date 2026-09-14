@@ -87,7 +87,7 @@ public class RegistrationController {
             throw e;
         }
 
-        // Kafka 이벤트 발행 (포인트 적립, 검색 랭킹, 재고 동기화를 각 서비스가 구독)
+        // Kafka 이벤트 발행 (검색 랭킹, 재고 동기화를 각 서비스가 구독. 포인트 적립은 결제 완료 시 예정, 공구 성사 시 확정)
         OrderEvent event = new OrderEvent(
             registration.get_id(),
             title,
