@@ -1030,6 +1030,84 @@ SAGA가 "서버 내부 실패"를 해결한다면, 멱등성은 "클라이언트
 | 서버 내부 | 결제 중 일부 단계 실패 → 이전 단계 유실 | SAGA 보상 트랜잭션 |
 | 클라이언트-서버 | 응답 유실 → 성공/실패 불명 | 멱등성 키 + 상태 조회 API |
 | 보상 실패 | SAGA 보상마저 실패 | CompensationOutbox 재시도 |
+| 보상 재시도 | 보상은 성공했는데 응답만 유실 → 이중 복구 | 보상 멱등성 키 (`{orderId}:{보상 타입}`) |
+
+### Outbox 스케줄러가 한 번도 돌지 않고 있었다
+
+멱등성을 붙이고 검증하다가 발견했다. Outbox에 `PENDING` 행을 넣고 75초를 기다려도 `retry_count`가 0에서 움직이지 않았다.
+
+```java
+@Scheduled(fixedRate = 30000)
+public void retryFailedCompensations() { ... }
+```
+
+코드는 있는데 `@SpringBootApplication`에 **`@EnableScheduling`이 없었다.** Spring은 `@Scheduled`가 붙은 메서드를 스캔조차 하지 않으므로, 이 메서드는 배포 이후 한 번도 호출된 적이 없다. 예외도 로그도 남지 않는다 — 아무 일도 일어나지 않을 뿐이다.
+
+"Outbox가 트래픽이 줄어든 후 재시도해서 최종 유실 0건"이라는 설명이 코드상으로는 성립하지 않았던 셈이다. 어노테이션 한 줄을 추가하자 밀려 있던 행을 즉시 집어갔다.
+
+```
+[OUTBOX] 보상 재시도 성공: type=STOCK_RESTORE, retryCount=0
+```
+
+배운 것은, **동작하지 않아도 조용한 기능은 반드시 실패를 직접 만들어서 확인해야 한다**는 것이다. 스케줄러·리트라이·폴백처럼 평상시에 호출되지 않는 경로는 테스트가 통과해도 살아 있다는 증거가 되지 않는다. 이후로는 보상 대상 서비스를 직접 내려서 Outbox 적재 → 복구 → 재시도 성공까지 눈으로 확인하는 절차를 테스트에 넣었다.
+
+### 보상 재시도의 멱등성
+
+멱등성이 필요한 구간은 클라이언트-서버만이 아니다. **payment-service ↔ point-service 사이도 똑같이 네트워크다.**
+
+부하 상황에서 보상 호출이 point-service에서는 커밋됐는데 응답만 유실되면, payment-service는 실패로 판단해 Outbox에 적재한다. 30초 뒤 재시도가 그대로 나가면 포인트가 두 번 복구된다. 유실을 막으려고 넣은 Outbox가 이번엔 과다 지급을 만드는 셈이다.
+
+그래서 즉시 보상과 Outbox 재시도가 **같은 키**를 쓰게 했다.
+
+```java
+// CompensationService — 즉시 보상과 재시도가 공유하는 키
+public static String orderScopedKey(String orderId, String type) {
+    return orderId + ":" + type;                    // 재고 복구
+}
+public static String attemptScopedKey(String orderId, String attemptId, String type) {
+    return orderId + ":" + attemptId + ":" + type;  // 포인트 복구 / 적립 회수
+}
+```
+
+#### 키의 범위 — 주문 단위인가, 시도 단위인가
+
+처음에는 전부 `orderId + 타입`으로 잡았다. 테스트에서 바로 깨졌다.
+
+```
+1차 결제 실패 → 100P 차감 → 보상으로 복구        잔액 9,900
+2차 결제 실패 → 100P 차감 → 복구가 "이미 했다"고 건너뜀   잔액 9,800  ← 100P 유실
+```
+
+같은 주문을 재시도하면 포인트는 **다시 차감된다.** 되돌릴 대상이 새로 생겼는데, 1차 시도의 복구가 `orderId:POINT_RESTORE` 키를 이미 선점해서 2차 복구가 무시된 것이다. 중복을 막으려던 키가 정상 복구를 막았다.
+
+**키의 범위는 "되돌릴 대상이 몇 번 생기는가"를 따라가야 한다.**
+
+| 보상 | 되돌릴 대상이 생기는 횟수 | 키 범위 |
+|---|---|---|
+| 포인트 복구 / 적립 회수 | 결제를 시도할 때마다 | `orderId:attemptId:타입` |
+| 재고 복구 | 주문 1회당 한 번 (차감은 order-service가 1회만) | `orderId:타입` |
+
+재고를 시도 단위로 잡으면 반대 방향으로 깨진다. 재시도할 때마다 재고가 +1씩 늘어나는데, 실제로 깎인 건 주문 시점의 1개뿐이기 때문이다.
+
+수정 후 같은 주문을 3회 재시도한 결과 — 잔액 9,900 → 9,800 → 9,700 (시도마다 차감 100 복구 + 적립 100 회수), 재고는 51에서 고정.
+
+`attemptId`는 `createPayment` 진입 시 한 번 생성하고, 즉시 보상과 Outbox 행이 **그 키를 그대로 공유**한다. 그래서 Outbox 행에는 키 컬럼(`compensation_key`)이 따로 있다 — 재시도 시점에 키를 다시 만들면 시도 단위 키가 깨진다.
+
+```java
+// PointService — 행 잠금을 먼저 잡고 키를 검사한다
+Point point = pointRepository.findByUserIdForUpdate(userId).orElseThrow(...);
+if (isAlreadyApplied(idempotencyKey)) {
+    return point;      // 잔액을 건드리지 않고 현재 잔액 반환
+}
+```
+
+키 검사를 `SELECT FOR UPDATE` **뒤에** 두는 게 핵심이다. 같은 키의 중복 요청은 같은 `userId` 행을 두고 직렬화되므로, 잠금을 얻은 시점에는 앞선 요청이 남긴 이력이 이미 커밋돼 있다. `point_history.idempotency_key`의 유니크 제약이 최후 방어선이다 — 검사를 빠져나가더라도 INSERT가 실패하면서 복구까지 함께 롤백된다.
+
+재고 복구도 같은 키를 문서의 `restoredKeys`에 남기고, `findAndModify` 조건(`restoredKeys ne key`)으로 이미 적용된 요청을 걸러낸다.
+
+**정방향 차감에는 같은 키를 걸지 않았다.** 결제를 재시도할 때 이전 시도의 차감은 이미 보상으로 복구된 상태다. 차감까지 멱등으로 묶으면 복구된 포인트를 다시 깎지 않은 채 결제가 성립한다. 멱등성 키는 **되돌리는 연산(보상)** 에만 건다. 결제 자체의 중복은 `orderId`로 이미 완료된 결제를 반환하는 방식으로 따로 막는다.
+
+**카드 환불에는 키를 두지 않았다.** payment-service 안의 로컬 DB 연산이라 "성공했는데 응답만 유실"되는 구간 자체가 없다. 멱등성 키는 프로세스 경계를 넘는 호출에만 필요하다.
 
 ---
 
