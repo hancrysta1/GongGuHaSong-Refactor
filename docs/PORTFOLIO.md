@@ -311,13 +311,25 @@ public Point usePoints(String userId, int amount, String description) {
 // RedisLockPointFacade.java — 락 획득 (트랜잭션 바깥)
 public Point usePoints(String userId, int amount, String description) {
     RLock lock = redissonClient.getLock("point:lock:" + userId);
-    boolean acquired = lock.tryLock(10, 15, TimeUnit.SECONDS);
-    // ↑ 락 대기 중에는 DB 커넥션 점유 없음
+    try {
+        boolean acquired = lock.tryLock(10, 15, TimeUnit.SECONDS);
+        // ↑ 락 대기 중에는 DB 커넥션 점유 없음
+        if (!acquired) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "락 획득 실패 (userId=" + userId + ")");
+        }
+        // ↑ 10초(waitTime) 안에 못 잡으면 409로 거절
 
-    return innerService.usePoints(userId, amount, description);
-    // ↑ 락 잡은 후에야 @Transactional 시작 → DB 커넥션 획득
-
-    lock.unlock();
+        return innerService.usePoints(userId, amount, description);
+        // ↑ 락 잡은 후에야 @Transactional 시작 → DB 커넥션 획득
+    } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "락 인터럽트");
+    } finally {
+        if (lock.isHeldByCurrentThread()) {
+            lock.unlock();
+        }
+        // ↑ 내가 잡은 락일 때만 해제 (획득 실패 또는 leaseTime 15초 만료 시 unlock 예외 방지)
+    }
 }
 
 // RedisLockPointInnerService.java — 별도 Bean으로 분리
