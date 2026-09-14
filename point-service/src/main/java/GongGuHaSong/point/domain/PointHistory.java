@@ -19,7 +19,7 @@ public class PointHistory {
     private String userId;
 
     private int amount;
-    private String type; // EARN, USE, CANCEL
+    private String type; // EARN, USE, CANCEL, EARN_PENDING, EARN_PENDING_CANCEL
     private String description;
 
     /**

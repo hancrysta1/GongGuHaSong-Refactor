@@ -160,6 +160,91 @@ public class PointService {
         return point;
     }
 
+    /*
+     * 주문 적립 — 결제 완료 시 예정(PENDING), 공구 성사 시 확정(CONFIRM), 환불·미달성 시 취소(CANCEL).
+     *
+     * 세 이벤트는 같은 파티션(userId)으로 순서대로 오지만, 발행 실패 후 Outbox 재발행이 끼면 CONFIRM/CANCEL이
+     * PENDING보다 먼저 올 수 있다. 그래서 순서에 기대지 않고 이력의 키로 결과를 수렴시킨다.
+     * - CONFIRM/CANCEL이 먼저 오면 그 키만 남기고, 늦게 온 PENDING은 이미 끝난 결제로 보고 건너뛴다
+     * - CONFIRM이 예정분 없이 오면 바로 사용 가능 포인트로 넣는다
+     */
+
+    @Transactional
+    public Point addPendingEarn(String userId, Long paymentId, int points) {
+        Point point = lockOrCreate(userId);
+        if (isAlreadyApplied(earnKey(paymentId, "PENDING"))
+                || isAlreadyApplied(earnKey(paymentId, "CONFIRM"))
+                || isAlreadyApplied(earnKey(paymentId, "CANCEL"))) {
+            return point;
+        }
+        point.setPendingPoints(point.getPendingPoints() + points);
+        saveHistory(userId, points, "EARN_PENDING", "결제 완료 적립 예정 (paymentId=" + paymentId + ")",
+            earnKey(paymentId, "PENDING"));
+        pointCacheService.evictPoint(userId);
+        return point;
+    }
+
+    @Transactional
+    public Point confirmPendingEarn(String userId, Long paymentId, int points) {
+        Point point = lockOrCreate(userId);
+        if (isAlreadyApplied(earnKey(paymentId, "CONFIRM")) || isAlreadyApplied(earnKey(paymentId, "CANCEL"))) {
+            return point;
+        }
+        if (historyExists(earnKey(paymentId, "PENDING"))) {
+            point.setPendingPoints(Math.max(0, point.getPendingPoints() - points));
+        }
+        point.setTotalPoints(point.getTotalPoints() + points);
+        point.setAvailablePoints(point.getAvailablePoints() + points);
+        saveHistory(userId, points, "EARN", "공구 성사 적립 확정 (paymentId=" + paymentId + ")",
+            earnKey(paymentId, "CONFIRM"));
+        pointCacheService.evictPoint(userId);
+        return point;
+    }
+
+    @Transactional
+    public Point cancelPendingEarn(String userId, Long paymentId, int points) {
+        Point point = lockOrCreate(userId);
+        if (isAlreadyApplied(earnKey(paymentId, "CANCEL")) || isAlreadyApplied(earnKey(paymentId, "CONFIRM"))) {
+            // 확정 뒤 취소는 결제 상태 전이(COMPLETED에서만 환불)가 막는다 — 여기 오면 기록만 남기고 넘어간다
+            return point;
+        }
+        if (historyExists(earnKey(paymentId, "PENDING"))) {
+            point.setPendingPoints(Math.max(0, point.getPendingPoints() - points));
+        }
+        saveHistory(userId, points, "EARN_PENDING_CANCEL", "적립 예정 취소 (paymentId=" + paymentId + ")",
+            earnKey(paymentId, "CANCEL"));
+        pointCacheService.evictPoint(userId);
+        return point;
+    }
+
+    private boolean historyExists(String key) {
+        return pointHistoryRepository.findByIdempotencyKey(key).isPresent();
+    }
+
+    private static String earnKey(Long paymentId, String action) {
+        return "payment-" + paymentId + ":POINT_EARN_" + action;
+    }
+
+    private Point lockOrCreate(String userId) {
+        return pointRepository.findByUserIdForUpdate(userId)
+            .orElseGet(() -> {
+                Point newPoint = new Point();
+                newPoint.setUserId(userId);
+                return pointRepository.save(newPoint);
+            });
+    }
+
+    private void saveHistory(String userId, int amount, String type, String description, String key) {
+        PointHistory history = new PointHistory();
+        history.setUserId(userId);
+        history.setAmount(amount);
+        history.setType(type);
+        history.setDescription(description);
+        history.setIdempotencyKey(key);
+        history.setCreatedAt(new Date());
+        pointHistoryRepository.save(history);
+    }
+
     /**
      * 이 보상 요청이 이미 적용됐는지 확인한다.
      *
