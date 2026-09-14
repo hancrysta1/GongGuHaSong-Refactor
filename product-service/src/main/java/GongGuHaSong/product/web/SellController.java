@@ -6,6 +6,7 @@ import GongGuHaSong.product.repository.SellRepository;
 import GongGuHaSong.product.service.ProductCacheService;
 import GongGuHaSong.product.web.dto.SellSaveDto;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -17,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
+@Slf4j
 @RequiredArgsConstructor
 @RestController
 public class SellController {
@@ -77,15 +79,37 @@ public class SellController {
         return result;
     }
 
+    /**
+     * 재고 복구 — SAGA 보상.
+     *
+     * 차감과 마찬가지로 findAndModify 한 번으로 끝낸다. 조회 후 save 하면
+     * 동시 복구끼리 서로를 덮어써서 차감 때와 같은 race condition이 생긴다.
+     *
+     * restoreKey를 주면 멱등이다. 이미 적용한 키는 조건(ne)에 걸려 매칭되지 않으므로
+     * Outbox가 같은 복구를 다시 보내도 재고가 두 번 늘어나지 않는다.
+     */
     @PostMapping("/sell/{id}/stock/restore")
-    public Sell restoreStock(@PathVariable String id, @RequestParam int amount) {
-        Sell sell = sellRepository.findById(id).orElseThrow(() ->
-            new ResponseStatusException(HttpStatus.NOT_FOUND, "공구를 찾을 수 없습니다."));
+    public Sell restoreStock(@PathVariable String id, @RequestParam int amount,
+                             @RequestParam(required = false) String restoreKey) {
+        Criteria criteria = Criteria.where("_id").is(id);
+        Update update = new Update().inc("stock", amount);
+        if (restoreKey != null) {
+            criteria = criteria.and("restoredKeys").ne(restoreKey);
+            update.push("restoredKeys", restoreKey);
+        }
+        Sell result = mongoTemplate.findAndModify(Query.query(criteria), update,
+            FindAndModifyOptions.options().returnNew(true), Sell.class);
 
-        sell.setStock(sell.getStock() + amount);
-        Sell saved = sellRepository.save(sell);
+        if (result == null) {
+            // 문서가 없거나, 이미 적용된 복구 요청이다
+            Sell sell = sellRepository.findById(id).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "공구를 찾을 수 없습니다."));
+            log.info("[IDEMPOTENT] 이미 적용된 재고 복구 — 재고 변경 없음: restoreKey={}", restoreKey);
+            return sell;
+        }
+
         productCacheService.evictProduct(id);
-        return saved;
+        return result;
     }
 
     @PutMapping("/sell/{id}")
