@@ -282,7 +282,7 @@ public void retryFailedCompensations() {
 ```
 총 결제:     7,408건
 실시간 유실:  854건 (부하 중 타임아웃)
-최종 유실:    0건 (Outbox 재시도 후 전부 복구)
+최종 유실:    0건 (60초 뒤 재조회. 당시 Outbox 스케줄러는 @EnableScheduling 누락으로 돌지 않아 재시도 효과로 세지 않음)
 ```
 
 즉시 완벽하지 않아도, 최종적으로 정합성이 수렴하는 **Eventual Consistency**.

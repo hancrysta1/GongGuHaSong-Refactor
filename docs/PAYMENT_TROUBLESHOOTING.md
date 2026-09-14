@@ -1030,7 +1030,7 @@ SAGA가 "서버 내부 실패"를 해결한다면, 멱등성은 "클라이언트
 | 서버 내부 | 결제 중 일부 단계 실패 → 이전 단계 유실 | SAGA 보상 트랜잭션 |
 | 클라이언트-서버 | 응답 유실 → 성공/실패 불명 | 멱등성 키 + 상태 조회 API |
 | 보상 실패 | SAGA 보상마저 실패 | CompensationOutbox 재시도 |
-| 보상 재시도 | 보상은 성공했는데 응답만 유실 → 이중 복구 | 보상 멱등성 키 (`{orderId}:{보상 타입}`) |
+| 보상 재시도 | 보상은 성공했는데 응답만 유실 → 이중 복구 | 보상 멱등성 키 (포인트 복구 `{orderId}:{attemptId}:{타입}`, 재고 복구·적립 회수 `{orderId}:{타입}`) |
 
 ### Outbox 스케줄러가 한 번도 돌지 않고 있었다
 
@@ -1044,6 +1044,8 @@ public void retryFailedCompensations() { ... }
 코드는 있는데 `@SpringBootApplication`에 **`@EnableScheduling`이 없었다.** Spring은 `@Scheduled`가 붙은 메서드를 스캔조차 하지 않으므로, 이 메서드는 배포 이후 한 번도 호출된 적이 없다. 예외도 로그도 남지 않는다 — 아무 일도 일어나지 않을 뿐이다.
 
 "Outbox가 트래픽이 줄어든 후 재시도해서 최종 유실 0건"이라는 설명이 코드상으로는 성립하지 않았던 셈이다. 어노테이션 한 줄을 추가하자 밀려 있던 행을 즉시 집어갔다.
+
+커밋 이력을 보면 Outbox를 넣은 커밋(2026-03-30)부터 이 수정 전까지 payment-service에 `@EnableScheduling`이 들어간 적이 없다. 그러니 같은 날 측정한 SAGA + Outbox 결과(실시간 854건 → 60초 뒤 DB 최종 유실 0건)도 Outbox 재시도 효과로 셀 수 없다. 이후 Outbox의 실제 복구는 부하 테스트가 아니라 보상 대상 서비스를 직접 내리는 결정적 테스트로 따로 확인했다([LOAD_TEST.md 5장](LOAD_TEST.md)).
 
 ```
 [OUTBOX] 보상 재시도 성공: type=STOCK_RESTORE, retryCount=0
@@ -1062,10 +1064,10 @@ public void retryFailedCompensations() { ... }
 ```java
 // CompensationService — 즉시 보상과 재시도가 공유하는 키
 public static String orderScopedKey(String orderId, String type) {
-    return orderId + ":" + type;                    // 재고 복구
+    return orderId + ":" + type;                    // 재고 복구 / 적립 회수
 }
 public static String attemptScopedKey(String orderId, String attemptId, String type) {
-    return orderId + ":" + attemptId + ":" + type;  // 포인트 복구 / 적립 회수
+    return orderId + ":" + attemptId + ":" + type;  // 포인트 복구
 }
 ```
 
@@ -1084,12 +1086,15 @@ public static String attemptScopedKey(String orderId, String attemptId, String t
 
 | 보상 | 되돌릴 대상이 생기는 횟수 | 키 범위 |
 |---|---|---|
-| 포인트 복구 / 적립 회수 | 결제를 시도할 때마다 | `orderId:attemptId:타입` |
+| 포인트 복구 | 결제를 시도할 때마다 (재시도하면 다시 차감된다) | `orderId:attemptId:타입` |
 | 재고 복구 | 주문 1회당 한 번 (차감은 order-service가 1회만) | `orderId:타입` |
+| 적립 회수 | 주문 1회당 한 번 (적립은 주문 확정 이벤트로 1회만 들어온다) | `orderId:타입` |
 
 재고를 시도 단위로 잡으면 반대 방향으로 깨진다. 재시도할 때마다 재고가 +1씩 늘어나는데, 실제로 깎인 건 주문 시점의 1개뿐이기 때문이다.
 
-수정 후 같은 주문을 3회 재시도한 결과 — 잔액 9,900 → 9,800 → 9,700 (시도마다 차감 100 복구 + 적립 100 회수), 재고는 51에서 고정.
+**적립 회수도 처음에는 시도 단위로 잘못 잡았다.** 포인트 복구를 시도 단위로 옮기면서 같은 "포인트 보상"이라고 묶어 함께 옮겼는데, 되돌릴 대상이 생기는 횟수가 다르다. 차감은 결제를 시도할 때마다 생기지만, 적립은 주문이 확정될 때 Kafka로 한 번만 들어온다. 시도 단위로 두면 같은 주문을 실패시킬 때마다 적립분 100P가 다시 회수된다. 실제로 같은 주문을 3회 실패시키면 잔액이 9,900 → 9,800 → 9,700으로 시도마다 100P씩 줄었고, 한때 이 값을 "시도마다 복구된 정상 결과"로 적어두기도 했다. 기준을 문장으로 세워놓고도 타입별로 따져보지 않고 묶어서 적용한 실수다.
+
+수정 후(적립 회수를 주문 단위로) 같은 주문을 장애 주입 100%로 3회 실패시킨 결과 — 적립까지 들어온 잔액 10,100에서 **10,000 → 10,000 → 10,000**. 포인트 복구는 시도마다 다른 키(`{orderId}:85db38f0:POINT_RESTORE` 등 3건)로 매번 적용되고, 적립 회수(`{orderId}:POINT_EARN_REVOKE`)는 1차 시도에서 한 번만 적용됐다. 재고는 51에서 고정.
 
 `attemptId`는 `createPayment` 진입 시 한 번 생성하고, 즉시 보상과 Outbox 행이 **그 키를 그대로 공유**한다. 그래서 Outbox 행에는 키 컬럼(`compensation_key`)이 따로 있다 — 재시도 시점에 키를 다시 만들면 시도 단위 키가 깨진다.
 
