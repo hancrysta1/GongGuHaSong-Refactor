@@ -85,9 +85,18 @@ public class PointService {
      */
     @Transactional
     public Point usePoints(String userId, int amount, String description) {
+        return usePoints(userId, amount, description, null);
+    }
+
+    @Transactional
+    public Point usePoints(String userId, int amount, String description, String idempotencyKey) {
         // SELECT ... FOR UPDATE: 행 잠금
         Point point = pointRepository.findByUserIdForUpdate(userId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "포인트 정보 없음"));
+
+        if (isAlreadyApplied(idempotencyKey)) {
+            return point;
+        }
 
         if (point.getAvailablePoints() < amount) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -102,9 +111,11 @@ public class PointService {
         history.setAmount(-amount);
         history.setType("USE");
         history.setDescription(description);
+        history.setIdempotencyKey(idempotencyKey);
         history.setCreatedAt(new Date());
         pointHistoryRepository.save(history);
         // ↑ 이 INSERT도 같은 트랜잭션 — 실패 시 위 UPDATE도 롤백됨
+        // idempotency_key 유니크 제약이 최후 방어선 — 중복이면 INSERT가 실패하고 차감도 롤백된다
 
         pointCacheService.evictPoint(userId);
         return point;
@@ -115,8 +126,23 @@ public class PointService {
      */
     @Transactional
     public Point cancelPoints(String userId, int amount, String description) {
+        return cancelPoints(userId, amount, description, null);
+    }
+
+    /**
+     * 포인트 복구 — SAGA 보상 트랜잭션 (멱등)
+     *
+     * Outbox 재시도는 "point-service에서 커밋됐지만 응답만 유실된" 경우에도 다시 들어온다.
+     * idempotencyKey가 이미 적용돼 있으면 잔액을 건드리지 않고 현재 잔액을 그대로 돌려준다.
+     */
+    @Transactional
+    public Point cancelPoints(String userId, int amount, String description, String idempotencyKey) {
         Point point = pointRepository.findByUserIdForUpdate(userId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "포인트 정보 없음"));
+
+        if (isAlreadyApplied(idempotencyKey)) {
+            return point;
+        }
 
         point.setTotalPoints(point.getTotalPoints() + amount);
         point.setAvailablePoints(point.getAvailablePoints() + amount);
@@ -126,11 +152,30 @@ public class PointService {
         history.setAmount(amount);
         history.setType("CANCEL");
         history.setDescription(description);
+        history.setIdempotencyKey(idempotencyKey);
         history.setCreatedAt(new Date());
         pointHistoryRepository.save(history);
 
         pointCacheService.evictPoint(userId);
         return point;
+    }
+
+    /**
+     * 이 보상 요청이 이미 적용됐는지 확인한다.
+     *
+     * 반드시 SELECT FOR UPDATE로 행 잠금을 잡은 뒤에 호출해야 한다.
+     * 같은 키의 중복 요청은 같은 userId 행을 두고 직렬화되므로,
+     * 잠금을 얻은 시점에는 앞선 요청이 남긴 이력이 이미 커밋돼 있다.
+     */
+    private boolean isAlreadyApplied(String idempotencyKey) {
+        if (idempotencyKey == null) {
+            return false;
+        }
+        boolean applied = pointHistoryRepository.findByIdempotencyKey(idempotencyKey).isPresent();
+        if (applied) {
+            log.info("[IDEMPOTENT] 이미 적용된 보상 — 잔액 변경 없음: key={}", idempotencyKey);
+        }
+        return applied;
     }
 
     @Transactional(readOnly = true)

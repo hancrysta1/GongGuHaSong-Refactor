@@ -34,11 +34,13 @@ public class PointController {
 
     @PostMapping("/use")
     public Point usePoints(@RequestBody PointUseDto dto) {
-        return pointService.usePoints(dto.getUserId(), dto.getAmount(), dto.getDescription());
+        return pointService.usePoints(dto.getUserId(), dto.getAmount(), dto.getDescription(),
+            dto.getIdempotencyKey());
     }
 
     @PostMapping("/cancel")
     public Point cancelPoints(@RequestBody PointUseDto dto) {
-        return pointService.cancelPoints(dto.getUserId(), dto.getAmount(), dto.getDescription());
+        return pointService.cancelPoints(dto.getUserId(), dto.getAmount(), dto.getDescription(),
+            dto.getIdempotencyKey());
     }
 }
