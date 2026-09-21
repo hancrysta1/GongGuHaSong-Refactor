@@ -4,16 +4,13 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.util.Date;
-
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
-public class OrderEvent {
+public class PointEarnEvent {
+    private String action;      // PENDING, CONFIRM, CANCEL
+    private Long paymentId;
     private String orderId;
-    private String title;
     private String userId;
-    private int quantity;
-    private String status;
-    private Date timestamp;
+    private int points;
 }

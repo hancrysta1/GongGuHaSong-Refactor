@@ -6,6 +6,7 @@ import GongGuHaSong.order.repository.RegistrationRepository;
 import GongGuHaSong.order.service.OrderEventProducer;
 import GongGuHaSong.order.web.dto.OrderEvent;
 import GongGuHaSong.order.web.dto.RegistrationSaveDto;
+import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -57,17 +58,36 @@ public class RegistrationController {
         int stock = ((Number) product.get("stock")).intValue();
         String productId = (String) product.get("_id");
 
+        // 여기서의 재고 확인은 빠르게 거절하기 위한 힌트일 뿐이다.
+        // 조회 시점과 차감 시점 사이는 항상 벌어지므로, 실제 보장은 product-service의 원자적 차감이 한다.
         if (stock < dto.getTotal_Count()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "재고가 부족합니다");
         }
 
-        // 주문 저장
-        Registration registration = registrationRepository.save(dto.toEntity(title));
+        // 재고 차감이 먼저다.
+        // 주문을 먼저 저장하면 재고 부족으로 차감이 실패해도 주문 레코드가 남아 (주문 수 > 재고)가 된다.
+        try {
+            productServiceClient.decrementStock(productId, dto.getTotal_Count());
+        } catch (FeignException e) {
+            if (e.status() == HttpStatus.BAD_REQUEST.value()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "재고가 부족합니다");
+            }
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "재고 차감 실패");
+        }
 
-        // 재고 차감
-        productServiceClient.decrementStock(productId, dto.getTotal_Count());
+        // 주문 저장 — 실패하면 차감한 재고를 되돌린다
+        Registration registration;
+        try {
+            registration = registrationRepository.save(dto.toEntity(title));
+        } catch (Exception e) {
+            log.error("주문 저장 실패 → 재고 {}개 복구: title={}, error={}",
+                dto.getTotal_Count(), title, e.getMessage());
+            productServiceClient.restoreStock(productId, dto.getTotal_Count(),
+                "order-fail:" + UUID.randomUUID());
+            throw e;
+        }
 
-        // Kafka 이벤트 발행 (포인트 적립, 검색 랭킹, 재고 동기화를 각 서비스가 구독)
+        // Kafka 이벤트 발행 (검색 랭킹, 재고 동기화를 각 서비스가 구독. 포인트 적립은 결제 완료 시 예정, 공구 성사 시 확정)
         OrderEvent event = new OrderEvent(
             registration.get_id(),
             title,

@@ -28,5 +28,5 @@ spring:
       value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
       properties:
         spring.json.trusted.packages: "*"
-        spring.json.value.default.type: GongGuHaSong.point.event.OrderEvent
+        spring.json.value.default.type: GongGuHaSong.point.event.PointEarnEvent
         spring.json.use.type.headers: false

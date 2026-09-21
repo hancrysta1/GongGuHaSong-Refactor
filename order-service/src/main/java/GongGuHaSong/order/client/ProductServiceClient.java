@@ -17,4 +17,8 @@ public interface ProductServiceClient {
 
     @PostMapping("/sell/{id}/stock")
     Map<String, Object> decrementStock(@PathVariable("id") String id, @RequestParam("amount") int amount);
+
+    @PostMapping("/sell/{id}/stock/restore")
+    Map<String, Object> restoreStock(@PathVariable("id") String id, @RequestParam("amount") int amount,
+                                     @RequestParam("restoreKey") String restoreKey);
 }

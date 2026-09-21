@@ -177,6 +177,9 @@ services:
       - PRODUCT_SERVICE_URL=http://product-service:8082
       - EUREKA_CLIENT_ENABLED=false
       - SPRING_CLOUD_DISCOVERY_ENABLED=false
+      # 부하 테스트에서만 장애를 주입한다 (기본 0 = 비활성)
+      # PAYMENT_CHAOS_FAILURE_RATE=0.1 docker compose up -d payment-service
+      - PAYMENT_CHAOS_FAILURE_RATE=${PAYMENT_CHAOS_FAILURE_RATE:-0}
     networks:
       - gonggu-network
 

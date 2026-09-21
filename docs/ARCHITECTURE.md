@@ -180,10 +180,21 @@ public Point usePoints(String userId, int amount, String description) {
 ```java
 // RedisLockPointFacade — 락 획득 (트랜잭션 바깥)
 public Point usePoints(String userId, int amount, String description) {
-    RLock lock = redissonClient.getLock("point:lock:" + userId);  // ① Redis 락 획득
-    boolean acquired = lock.tryLock(10, 15, TimeUnit.SECONDS);    //    못 잡으면 Pub/Sub 대기 (DB 커넥션 없음)
-    return innerService.usePoints(userId, amount, description);   // ② 락 잡은 후 트랜잭션 시작
-    lock.unlock();                                                // ④ Redis 락 해제
+    RLock lock = redissonClient.getLock("point:lock:" + userId);      // ① Redis 락 획득
+    try {
+        boolean acquired = lock.tryLock(10, 15, TimeUnit.SECONDS);    //    못 잡으면 Pub/Sub 대기 (DB 커넥션 없음)
+        if (!acquired) {                                              //    10초 내 못 잡으면 409 CONFLICT
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "락 획득 실패 (userId=" + userId + ")");
+        }
+        return innerService.usePoints(userId, amount, description);   // ② 락 잡은 후 트랜잭션 시작
+    } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "락 인터럽트");
+    } finally {
+        if (lock.isHeldByCurrentThread()) {                           // ④ Redis 락 해제 (내가 잡은 락일 때만)
+            lock.unlock();
+        }
+    }
 }
 
 // RedisLockPointInnerService — 실제 DB 작업 (별도 Bean)

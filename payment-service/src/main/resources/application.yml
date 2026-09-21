@@ -18,6 +18,11 @@ spring:
         dialect: org.hibernate.dialect.MySQL8Dialect
   kafka:
     bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
     consumer:
       group-id: payment-service-group
       auto-offset-reset: earliest
@@ -33,6 +38,10 @@ point-service:
 
 product-service:
   url: http://localhost:8082
+
+groupbuy:
+  settlement:
+    cron: "0 */5 * * * *"   # 마감 판정 배치 (Asia/Seoul)
 
 payment:
   secret-key: gongguhasong-payment-secret-key-2026
