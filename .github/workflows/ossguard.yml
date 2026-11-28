@@ -14,13 +14,13 @@ jobs:
       - name: License Gate
         run: |
           docker run --rm -v "${{ github.workspace }}:/workspace" \
-            -e OSSGUARD_REPORT_URL="http://localhost:8000/ingest/snapshot" \
+            -e OSSGUARD_REPORT_URL="https://their-defines-byte-late.trycloudflare.com/ingest/snapshot" \
             -e OSSGUARD_REPORT_TOKEN="${{ secrets.OSSGUARD_CI_TOKEN }}" \
             ghcr.io/hancrysta1/ossguard-license-gate:latest
 
       - name: Typosquat Guard
         run: |
           docker run --rm -v "${{ github.workspace }}:/workspace" \
-            -e OSSGUARD_REPORT_URL="http://localhost:8000/ingest/snapshot" \
+            -e OSSGUARD_REPORT_URL="https://their-defines-byte-late.trycloudflare.com/ingest/snapshot" \
             -e OSSGUARD_REPORT_TOKEN="${{ secrets.OSSGUARD_CI_TOKEN }}" \
             ghcr.io/hancrysta1/ossguard-typosquat-guard:latest
