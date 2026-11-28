@@ -1,0 +1,26 @@
+name: OSSGuard Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  ossguard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: License Gate
+        uses: hancrysta1/OSSguard@main
+        with:
+          target: .
+          report-url: http://localhost:8000/ingest/snapshot
+          report-token: ${{ secrets.OSSGUARD_CI_TOKEN }}
+
+      - name: Typosquat Guard
+        uses: hancrysta1/OSSguard/typosquat-guard@main
+        with:
+          files: build.gradle
+          report-url: http://localhost:8000/ingest/snapshot
+          report-token: ${{ secrets.OSSGUARD_CI_TOKEN }}
