@@ -2,6 +2,8 @@
 
 프론트엔드(React)와 백엔드(Spring Boot MSA)를 Docker Compose로 통합 배포한 이후, 실제 서비스를 사용하면서 발생한 이슈와 해결 과정을 기록한다. Troubleshooting 1에서는 초기 배포 과정의 문제를 다뤘다면, 이번에는 서비스 운영 중 발생하는 연동 문제를 다룹니다.
 
+> **(갱신)** 이 문서가 기록하는 시점에는 Eureka + API Gateway가 구성에 있었고, 아래 "2. API Gateway 503 Service Unavailable"은 그 구조에서만 발생하는 문제다. 이후 단일 노드 환경에서는 Eureka/API Gateway의 가치가 성립하지 않는다는 판단으로 제거했고(경위: [MULTI_INSTANCE.md](MULTI_INSTANCE.md)), 현재는 이 문제 자체가 발생하지 않는다.
+
 ---
 
 ## 1. Nginx 301 리다이렉트로 인한 포트 유실
