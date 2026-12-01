@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 700" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans KR', Arial, sans-serif">
+  <defs>
+    <style>
+      .bg { fill: #ffffff; }
+      .onbg { fill: #555555; }
+      .onbg-strong { fill: #2f5fd8; }
+      .outer { fill: none; stroke: #2f5fd8; stroke-width: 3; stroke-dasharray: 11 7; }
+      .browser { fill: #f2f2f0; stroke: #9a9a90; stroke-width: 2; }
+      .title { font-size: 20px; font-weight: 700; text-anchor: middle; }
+      .subtitle { font-size: 13px; text-anchor: middle; }
+      .chip-text { font-size: 13px; text-anchor: middle; }
+      .sec-label { font-size: 14px; font-weight: 700; letter-spacing: 1.5px; }
+      .legend { font-size: 13px; }
+      @media (prefers-color-scheme: dark) {
+        .bg { fill: #0d1117; }
+        .onbg { fill: #aab1bb; }
+        .onbg-strong { fill: #6f9bff; }
+        .browser { fill: #1c2128; stroke: #656d76; }
+        .outer { stroke: #6f9bff; }
+      }
+    </style>
+  </defs>
+  <rect class="bg" x="0" y="0" width="1440" height="700"/>
+
+  <!-- Browser -->
+  <rect class="browser" x="10" y="250" width="150" height="170" rx="14"/>
+  <text class="onbg" x="85" y="300" font-size="26" text-anchor="middle">🖥️</text>
+  <text class="onbg" x="85" y="330" font-size="15" font-weight="700" text-anchor="middle">Browser</text>
+  <text class="onbg" x="85" y="350" font-size="12" text-anchor="middle">React</text>
+  <text class="onbg-strong" x="15" y="440" font-size="13" font-weight="700">REST →</text>
+  <text class="onbg" x="15" y="460" font-size="12">← --- (REST 응답)</text>
+  <text fill="#2f9e6e" x="15" y="482" font-size="13" font-weight="700">← WS push</text>
+  <text class="onbg" x="15" y="500" font-size="12">실시간 랭킹</text>
+
+  <!-- Outer Docker Compose box -->
+  <rect class="outer" x="185" y="15" width="1240" height="600" rx="24"/>
+  <text class="onbg-strong" x="215" y="52" font-size="16" font-weight="700">🐳 Docker Compose</text>
+
+  <text class="onbg sec-label" x="210" y="90">SERVICES</text>
+
+  <!-- Service boxes: Search, Member, Product, Order, Payment, Point -->
+  <!-- Search -->
+  <g>
+    <rect x="210" y="105" width="175" height="235" rx="16" fill="#e8f6f0" stroke="#2f9e6e" stroke-width="2"/>
+    <text class="title" x="297" y="140" fill="#15563c">Search</text>
+    <text class="subtitle" x="297" y="160" fill="#2f9e6e">:8086</text>
+    <rect x="220" y="178" width="155" height="30" rx="15" fill="#d5f0e3"/>
+    <text class="chip-text" x="297" y="198" fill="#1f5c43">🔍 ES + Nori</text>
+    <rect x="220" y="216" width="155" height="30" rx="15" fill="#d5f0e3"/>
+    <text class="chip-text" x="297" y="236" fill="#1f5c43">MongoDB</text>
+    <rect x="220" y="254" width="155" height="30" rx="15" fill="#d5f0e3"/>
+    <text class="chip-text" x="297" y="274" fill="#1f5c43">Kafka sub</text>
+  </g>
+
+  <!-- Member -->
+  <g>
+    <rect x="401" y="105" width="175" height="235" rx="16" fill="#eef7e3" stroke="#76a83f" stroke-width="2"/>
+    <text class="title" x="488" y="140" fill="#3c5420">Member</text>
+    <text class="subtitle" x="488" y="160" fill="#76a83f">:8081</text>
+    <rect x="411" y="178" width="155" height="30" rx="15" fill="#e2f1cf"/>
+    <text class="chip-text" x="488" y="198" fill="#3c5420">MongoDB</text>
+    <rect x="411" y="216" width="155" height="30" rx="15" fill="#e2f1cf"/>
+    <text class="chip-text" x="488" y="236" fill="#3c5420">Kafka sub</text>
+  </g>
+
+  <!-- Product -->
+  <g>
+    <rect x="592" y="105" width="175" height="235" rx="16" fill="#e9f1fc" stroke="#3d7bc4" stroke-width="2"/>
+    <text class="title" x="679" y="140" fill="#1d3c63">Product</text>
+    <text class="subtitle" x="679" y="160" fill="#3d7bc4">:8082</text>
+    <rect x="602" y="178" width="155" height="30" rx="15" fill="#d9e8fb"/>
+    <text class="chip-text" x="679" y="198" fill="#1d3c63">MongoDB</text>
+    <rect x="602" y="216" width="155" height="30" rx="15" fill="#d9e8fb"/>
+    <text class="chip-text" x="679" y="236" fill="#1d3c63">Redis</text>
+    <rect x="602" y="254" width="155" height="30" rx="15" fill="#d9e8fb"/>
+    <text class="chip-text" x="679" y="274" fill="#1d3c63">Kafka sub</text>
+  </g>
+
+  <!-- Order -->
+  <g>
+    <rect x="783" y="105" width="175" height="235" rx="16" fill="#efeafc" stroke="#7c5bd1" stroke-width="2"/>
+    <text class="title" x="870" y="140" fill="#402f73">Order</text>
+    <text class="subtitle" x="870" y="160" fill="#7c5bd1">:8083</text>
+    <rect x="793" y="178" width="155" height="30" rx="15" fill="#e3dafa"/>
+    <text class="chip-text" x="870" y="198" fill="#402f73">MongoDB</text>
+    <rect x="793" y="216" width="155" height="30" rx="15" fill="#e3dafa"/>
+    <text class="chip-text" x="870" y="236" fill="#402f73">Kafka pub (order-events)</text>
+  </g>
+
+  <!-- Payment -->
+  <g>
+    <rect x="974" y="105" width="175" height="235" rx="16" fill="#fcefe0" stroke="#d98a2b" stroke-width="2"/>
+    <text class="title" x="1061" y="140" fill="#7a4a10">Payment</text>
+    <text class="subtitle" x="1061" y="160" fill="#d98a2b">:8085</text>
+    <rect x="984" y="178" width="155" height="26" rx="13" fill="#fbe3c4"/>
+    <text class="chip-text" x="1061" y="196" fill="#7a4a10" font-size="12">MySQL</text>
+    <rect x="984" y="210" width="155" height="26" rx="13" fill="#fbe3c4"/>
+    <text class="chip-text" x="1061" y="228" fill="#7a4a10" font-size="12">SAGA orch</text>
+    <rect x="984" y="242" width="155" height="26" rx="13" fill="#fbe3c4"/>
+    <text class="chip-text" x="1061" y="260" fill="#7a4a10" font-size="12">Kafka pub (point-earn-events)</text>
+    <rect x="984" y="274" width="155" height="26" rx="13" fill="#fbe3c4"/>
+    <text class="chip-text" x="1061" y="292" fill="#7a4a10" font-size="12">Outbox + AFTER_COMMIT</text>
+  </g>
+
+  <!-- Point -->
+  <g>
+    <rect x="1165" y="105" width="175" height="235" rx="16" fill="#fbe9ee" stroke="#c2446b" stroke-width="2"/>
+    <text class="title" x="1252" y="140" fill="#6b1f35">Point</text>
+    <text class="subtitle" x="1252" y="160" fill="#c2446b">:8084</text>
+    <rect x="1175" y="178" width="155" height="30" rx="15" fill="#f8d6e0"/>
+    <text class="chip-text" x="1252" y="198" fill="#6b1f35">MySQL</text>
+    <rect x="1175" y="216" width="155" height="30" rx="15" fill="#f8d6e0"/>
+    <text class="chip-text" x="1252" y="236" fill="#6b1f35">Redis</text>
+    <rect x="1175" y="254" width="155" height="30" rx="15" fill="#f8d6e0"/>
+    <text class="chip-text" x="1252" y="274" fill="#6b1f35">Kafka sub (point-earn-events)</text>
+  </g>
+
+  <!-- Settlement batch callout on Payment -->
+  <line x1="1061" y1="340" x2="1061" y2="360" stroke="#d98a2b" stroke-width="2"/>
+  <rect x="966" y="360" width="190" height="34" rx="17" fill="#fff4e6" stroke="#d98a2b" stroke-width="2" stroke-dasharray="4 3"/>
+  <text class="chip-text" x="1061" y="382" fill="#7a4a10" font-weight="700">⏱ 정산 배치 — 5분 cron</text>
+
+  <!-- Infrastructure row -->
+  <text class="onbg" x="210" y="432" font-size="14" font-weight="700" letter-spacing="1.5">INFRASTRUCTURE CONTAINERS</text>
+
+  <g>
+    <rect x="210" y="448" width="215" height="150" rx="16" fill="#fcefe0" stroke="#d98a2b" stroke-width="2"/>
+    <text class="title" x="317" y="490" font-size="18" fill="#7a4a10">Kafka</text>
+    <text class="subtitle" x="317" y="512" fill="#d98a2b">Message Broker</text>
+    <rect x="235" y="552" width="165" height="26" rx="13" fill="#fbe3c4"/>
+    <text class="chip-text" x="317" y="570" fill="#7a4a10" font-size="12">+ Zookeeper</text>
+  </g>
+  <g>
+    <rect x="445" y="448" width="215" height="150" rx="16" fill="#fbe9ee" stroke="#c2446b" stroke-width="2"/>
+    <text class="title" x="552" y="490" font-size="18" fill="#6b1f35">Redis</text>
+    <text class="subtitle" x="552" y="512" fill="#c2446b">Cache · Dist. Lock</text>
+    <rect x="470" y="552" width="165" height="26" rx="13" fill="#f8d6e0"/>
+    <text class="chip-text" x="552" y="570" fill="#6b1f35" font-size="12">Sentinel mode</text>
+  </g>
+  <g>
+    <rect x="680" y="448" width="215" height="150" rx="16" fill="#e8f6f0" stroke="#2f9e6e" stroke-width="2"/>
+    <text class="title" x="787" y="490" font-size="18" fill="#15563c">MongoDB</text>
+    <text class="subtitle" x="787" y="512" fill="#2f9e6e">Document Store</text>
+    <rect x="705" y="552" width="165" height="26" rx="13" fill="#d5f0e3"/>
+    <text class="chip-text" x="787" y="570" fill="#1f5c43" font-size="12">Replica Set</text>
+  </g>
+  <g>
+    <rect x="915" y="448" width="215" height="150" rx="16" fill="#e9f1fc" stroke="#3d7bc4" stroke-width="2"/>
+    <text class="title" x="1022" y="490" font-size="18" fill="#1d3c63">MySQL</text>
+    <text class="subtitle" x="1022" y="512" fill="#3d7bc4">RDBMS · SAGA state</text>
+    <rect x="940" y="552" width="165" height="26" rx="13" fill="#d9e8fb"/>
+    <text class="chip-text" x="1022" y="570" fill="#1d3c63" font-size="12">Primary</text>
+  </g>
+  <g>
+    <rect x="1150" y="448" width="215" height="150" rx="16" fill="#fff7da" stroke="#c7a62b" stroke-width="2"/>
+    <text class="title" x="1257" y="490" font-size="18" fill="#6b5710">Elasticsearch</text>
+    <text class="subtitle" x="1257" y="512" fill="#c7a62b">Search Engine</text>
+    <rect x="1175" y="552" width="165" height="26" rx="13" fill="#fdecb0"/>
+    <text class="chip-text" x="1257" y="570" fill="#6b5710" font-size="12">Nori analyzer</text>
+  </g>
+
+  <text class="onbg" x="210" y="640" font-size="12">갱신: compensation-settlement 리팩토링 반영 (Payment → Kafka pub 추가, 정산 배치 cron 표기)</text>
+</svg>

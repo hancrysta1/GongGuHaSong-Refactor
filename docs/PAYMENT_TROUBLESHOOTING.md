@@ -362,6 +362,8 @@ t6: Outbox 스케줄러 재시도: 100P 회수 → 잔액 14,700P ✅
 
 이 과정에서 분산 환경에서 SAGA가 동작하는 방식을 이해하게 됐다. 모든 단계가 동시에 완벽히 맞아떨어지는 건 불가능하고, **최종적으로 맞아떨어지도록 설계**하는 것이었다.
 
+> **(갱신)** 이 장이 다루는 `POINT_EARN_REVOKE`(주문 확정 시 Kafka 적립을 사후 회수)는 이후 예정(PENDING)·확정(CONFIRM)·취소(CANCEL) 3단계 모델로 대체된 이전 버전이다(`CompensationService.java`의 `POINT_EARN_REVOKE` 케이스 주석 참고). 현재는 적립을 먼저 "예정"으로만 적재해두고 공구 성사 시 확정, 미달성 시 취소하므로, 여기서 설명한 "이미 적립된 걸 회수" 문제 자체가 발생하지 않는다. 다만 "동기 보상이 비동기 이벤트를 기다리지 않는다"는 원칙은 현재도 유지되지 않는다 — `OutboxDispatchListener`가 `AFTER_COMMIT`에서 Kafka 발행 ack를 최대 5초 동기 대기하기 때문이다.
+
 ---
 
 ## 7. SAGA 적용 후 결과 (After)
@@ -1113,6 +1115,66 @@ if (isAlreadyApplied(idempotencyKey)) {
 **정방향 차감에는 같은 키를 걸지 않았다.** 결제를 재시도할 때 이전 시도의 차감은 이미 보상으로 복구된 상태다. 차감까지 멱등으로 묶으면 복구된 포인트를 다시 깎지 않은 채 결제가 성립한다. 멱등성 키는 **되돌리는 연산(보상)** 에만 건다. 결제 자체의 중복은 `orderId`로 이미 완료된 결제를 반환하는 방식으로 따로 막는다.
 
 **카드 환불에는 키를 두지 않았다.** payment-service 안의 로컬 DB 연산이라 "성공했는데 응답만 유실"되는 구간 자체가 없다. 멱등성 키는 프로세스 경계를 넘는 호출에만 필요하다.
+
+---
+
+## 13. 정산 배치 동시 실행 — HikariCP 커넥션 풀 고갈
+
+### 왜 이 장이 필요한가
+
+`compensation-settlement` 리팩토링(공구 마감 판정 배치, 적립 예정·확정·취소 3단계, 결제 상태 전이의 Outbox 연결)은 전부 이 branch에서 새로 들어왔는데, 실제 동시 요청 부하 검증이 한 번도 없었다. "분산 락 없이 여러 인스턴스가 같은 cron tick에 배치를 돌리면 어떻게 되는가"라는 질문에 답이 없었다는 뜻이다. k6 스크립트 세 개(`load-test/8,9,10-settlement-*.js`)로 직접 재현했다.
+
+### 발견 — 멀티 인스턴스 경쟁 시 커넥션 풀 고갈
+
+`load-test/8-settlement-concurrent-instances.js`: 분산 락 없는 payment-service 10대가 같은 cron tick에 깨어났다고 가정하고, 10개 VU가 동시에 `POST /payment/settlement/run`을 호출했다 (환불 대상 결제 80건).
+
+```
+HikariPool-1 - Connection is not available, request timed out after 30000ms
+→ 198회 발생, 10:44:43 ~ 10:52:24 (7분 41초) 지속
+→ 영향 범위: settlement 요청뿐 아니라 @Scheduled 아웃박스 재시도 스레드(scheduling-1)까지
+```
+
+**원인**: `OutboxDispatchListener.dispatchAfterCommit()`은 `@TransactionalEventListener(phase = AFTER_COMMIT)`이다. Spring은 이 콜백을 트랜잭션 커밋 직후, 그러나 JDBC 커넥션을 풀에 반환(`cleanupAfterCompletion`)하기 **이전**에 실행한다. 그런데 이 리스너의 for 루프(`CompensationService.dispatch`)는 point/product-service로의 REST 호출과 `PointEarnEventPublisher.publish()`(`kafkaTemplate.send(...).get(5, SECONDS)` — 브로커 ack까지 최대 5초 블로킹)를 **같은 스레드에서 순차·동기**로 실행한다. 즉 `refund()` 트랜잭션 하나가 커밋된 뒤에도, 그 커넥션은 이 블로킹 호출들이 끝날 때까지 계속 점유된다. 10개 인스턴스가 동시에 이 경로를 타자 기본 풀 크기(10)를 넘겨 전면 고갈로 이어졌다.
+
+```java
+// CompensationService.dispatch()가 이미 의도를 주석으로 남겨뒀다 — 지켜지지 않은 의도
+// "원격 호출은 트랜잭션 밖에서 하고(대기 중 커넥션 점유 방지), 상태만 새 트랜잭션으로 기록한다."
+```
+`retryFailedCompensations()`(30초 스케줄러) 경로는 이 의도대로 트랜잭션 밖에서 호출되지만, `dispatchAfterCommit()` 경로는 AFTER_COMMIT이 커넥션 반환보다 먼저 실행된다는 Spring의 동작 때문에 같은 의도가 깨진다.
+
+### 대조 — "건수"가 아니라 "동시 인스턴스 경쟁"이 원인
+
+`load-test/9-settlement-bulk-refund.js`: 단일 인스턴스(1 VU)가 환불 대상 500건을 순차 처리.
+
+```
+settlement/run 응답: duration=19219ms judged=1 refunded=500
+→ 환불 1건당 평균 38.4ms, HikariPool 에러 0건, 포인트 미복구 0건
+```
+
+500건을 한 스레드가 순차로 처리하는 건 전혀 문제가 없었다 — 느릴 뿐, 커넥션 하나만 오래 쥐고 있을 뿐이다. 8번 스크립트의 장애는 처리 건수가 아니라 **같은 작업을 여러 스레드가 동시에 경쟁**할 때만 터진다.
+
+### 대조 — 실시간 결제 vs 배치 타이밍 경쟁은 설계 의도대로 동작
+
+`load-test/10-settlement-live-checkout-race.js`: 마감 이후에도 계속 들어오는 결제(5 VU)와 1초 주기로 반복 실행되는 배치를 동시에 돌렸다. 생성된 결제 270건 전부 최종적으로 REFUNDED — COMPLETED로 남은 결제 0건. `runOnce()`가 판정 이후에도 매 회차 남은 COMPLETED 결제를 다시 긁어 처리하도록 설계한 의도가 실제로 지켜졌다.
+
+### 데이터 정합성은 장애 중에도 깨지지 않았다
+
+8번 스크립트의 장애 상황에서도, DB를 직접 조회해 끝까지 확인한 결과:
+
+| 항목 | 결과 |
+|---|---|
+| 결제 상태 | REFUNDED 80/80 (이중 환불 0) |
+| `group_buy_settlement` | 1건, FAILED (중복 판정 0 — `uk_settlement_product` 정상 동작) |
+| Outbox 보상 처리 | 80/80 전부 COMPLETED (실패·누락 0) |
+| 포인트 잔액 (80명) | 전원 정확히 10,000 (과복구·미복구 0) |
+
+unique 제약(판정 중복 방지) + CAS(`transitionStatus`, 상태 중복 전이 방지) + payment 단위 멱등키(보상 중복 적용 방지) — 이 세 안전장치는 극단적인 커넥션 풀 고갈 상황에서도 전부 제 역할을 했다. **문제는 정합성이 아니라 가용성**이다. 커넥션 점유가 settlement 요청뿐 아니라 무관한 엔드포인트와 스케줄러까지 전파시키는 장애 반경이 핵심 리스크다.
+
+### 개선 방향 (아직 미적용)
+
+1. **커넥션 점유 구간부터 분리**: `dispatchAfterCommit()`에 `@Async`를 적용해 커밋 스레드/커넥션이 즉시 반환되도록 한다. (이것만으로는 디스패치 자체가 여전히 순차다.)
+2. **그 다음에야 병렬화**: `runOnce()`의 환불 for문을 병렬화하는 건 1번을 먼저 하지 않으면 오히려 동시 트랜잭션 수만 늘려 풀 고갈을 앞당긴다.
+3. 멱등키가 타입별·결제별로 독립적이라, 병렬화 자체는 안전할 것으로 보인다 — 다만 point-service 쪽 같은 유저 포인트 행에 대한 락 경합(지연이지 오류는 아님)은 감안해야 한다.
 
 ---
 

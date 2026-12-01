@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 790" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans KR', Arial, sans-serif">
+  <defs>
+    <style>
+      .bg { fill: #ffffff; }
+      .onbg { fill: #333333; }
+      .onbg-soft { fill: #666666; }
+      .title { font-size: 17px; font-weight: 700; text-anchor: middle; }
+      .sub { font-size: 13px; text-anchor: middle; }
+      .edge-label { font-size: 13px; }
+      @media (prefers-color-scheme: dark) {
+        .bg { fill: #0d1117; }
+        .onbg { fill: #e6e6e6; }
+        .onbg-soft { fill: #aab1bb; }
+      }
+    </style>
+    <marker id="arrowGray" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#555555"/></marker>
+    <marker id="arrowOrange" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#d98a2b"/></marker>
+    <marker id="arrowTeal" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#2f9e6e"/></marker>
+  </defs>
+  <rect class="bg" x="0" y="0" width="1100" height="790"/>
+
+  <!-- Browser -->
+  <rect x="60" y="40" width="240" height="90" rx="14" fill="#f2f2f0" stroke="#9a9a90" stroke-width="2"/>
+  <text class="title" x="180" y="75" fill="#333">Browser</text>
+  <text class="sub" x="180" y="100" fill="#666">React client</text>
+
+  <!-- Order Service -->
+  <rect x="430" y="40" width="240" height="90" rx="14" fill="#efeafc" stroke="#7c5bd1" stroke-width="2"/>
+  <text class="title" x="550" y="78" fill="#402f73">Order Service</text>
+  <text class="sub" x="550" y="100" fill="#7c5bd1">:8083 · MongoDB</text>
+
+  <!-- Product Service (stock) -->
+  <rect x="800" y="40" width="240" height="90" rx="14" fill="#e9f1fc" stroke="#3d7bc4" stroke-width="2"/>
+  <text class="title" x="920" y="78" fill="#1d3c63">Product Service</text>
+  <text class="sub" x="920" y="100" fill="#3d7bc4">재고 확인 + 차감</text>
+
+  <line x1="300" y1="85" x2="425" y2="85" stroke="#2f5fd8" stroke-width="2.5" marker-end="url(#arrowGray)"/>
+  <circle cx="312" cy="85" r="11" fill="#2f5fd8"/>
+  <text x="312" y="90" font-size="12" fill="#fff" text-anchor="middle" font-weight="700">1</text>
+  <text class="edge-label onbg" x="330" y="72">POST /order</text>
+
+  <line x1="670" y1="85" x2="795" y2="85" stroke="#555555" stroke-width="2" marker-end="url(#arrowGray)"/>
+  <text class="edge-label onbg" x="690" y="72">Feign (동기)</text>
+
+  <!-- order-events topic -->
+  <line x1="550" y1="130" x2="550" y2="190" stroke="#d98a2b" stroke-width="2.5" marker-end="url(#arrowOrange)"/>
+  <text class="edge-label onbg" x="565" y="165">Kafka 발행</text>
+  <rect x="380" y="195" width="340" height="90" rx="14" fill="#fcefe0" stroke="#d98a2b" stroke-width="2"/>
+  <text class="title" x="550" y="233" fill="#7a4a10">order-events 토픽</text>
+  <text class="sub" x="550" y="256" fill="#d98a2b">status: CREATED / CONFIRMED / CANCELLED</text>
+
+  <!-- fanout dashed to Search and Product cache -->
+  <path d="M430,285 L430,320 L320,320 L320,360" fill="none" stroke="#d98a2b" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrowOrange)"/>
+  <path d="M670,285 L670,320 L800,320 L800,360" fill="none" stroke="#d98a2b" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrowOrange)"/>
+  <text class="edge-label onbg-soft" x="60" y="335">Kafka sub (비동기)</text>
+
+  <!-- Search Service -->
+  <rect x="160" y="365" width="320" height="140" rx="14" fill="#e8f6f0" stroke="#2f9e6e" stroke-width="2"/>
+  <text class="title" x="320" y="405" fill="#15563c">Search Service</text>
+  <text class="sub" x="320" y="430" fill="#2f9e6e">랭킹 갱신</text>
+  <text class="sub" x="320" y="450" fill="#2f9e6e">WebSocket push</text>
+
+  <!-- Product cache -->
+  <rect x="660" y="365" width="320" height="140" rx="14" fill="#e9f1fc" stroke="#3d7bc4" stroke-width="2"/>
+  <text class="title" x="820" y="405" fill="#1d3c63">Product Service</text>
+  <text class="sub" x="820" y="430" fill="#3d7bc4">주문 수량 캐시 갱신</text>
+  <text class="sub" x="820" y="450" fill="#3d7bc4">Redis</text>
+
+  <!-- removed Point branch, ghost box in the middle -->
+  <rect x="490" y="365" width="120" height="140" rx="14" fill="none" stroke="#b5b5b5" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="550" y="415" font-size="12" fill="#9a9a9a" text-anchor="middle" text-decoration="line-through">Point</text>
+  <text x="550" y="432" font-size="12" fill="#9a9a9a" text-anchor="middle" text-decoration="line-through">Service</text>
+  <text x="550" y="460" font-size="10.5" fill="#c0392b" text-anchor="middle" font-weight="700">제거됨</text>
+  <text x="550" y="475" font-size="10.5" fill="#c0392b" text-anchor="middle" font-weight="700">(65854e02)</text>
+
+  <!-- note box explaining where earning moved -->
+  <rect x="380" y="545" width="340" height="90" rx="12" fill="#fff4e6" stroke="#d98a2b" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="550" y="572" font-size="13" fill="#7a4a10" text-anchor="middle" font-weight="700">포인트 적립은 이 흐름에서 하지 않음</text>
+  <text x="550" y="594" font-size="12" fill="#7a4a10" text-anchor="middle">결제 완료 시 예정(PENDING) → 공구 성사/미달성</text>
+  <text x="550" y="612" font-size="12" fill="#7a4a10" text-anchor="middle">판정 시 확정/취소 — "정산 배치" 다이어그램 참고</text>
+
+  <!-- Search -> Browser WS -->
+  <path d="M250,505 L250,560 L60,560 L60,700" fill="none" stroke="#2f9e6e" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrowTeal)"/>
+  <rect x="60" y="705" width="240" height="70" rx="14" fill="#f2f2f0" stroke="#9a9a90" stroke-width="2"/>
+  <text class="title" x="180" y="735" fill="#333">Browser</text>
+  <text x="180" y="758" font-size="12" fill="#2f9e6e" text-anchor="middle">WS 실시간 랭킹</text>
+</svg>

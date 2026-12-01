@@ -19,7 +19,7 @@
 <br>
 
 ## 서비스 아키텍처
-<img width="1440" height="642" alt="image" src="https://github.com/user-attachments/assets/90027b21-24e6-4486-a03f-79a1164e642d" />
+<img width="1440" alt="image" src="docs/images/architecture.svg" />
 
 
 <br>
@@ -82,7 +82,7 @@ GongGuHaSong/
 > 1건 주문이 3개 서비스에 동시 전달되는 이벤트 드리븐 구조
 >
 <br>
-<img width="800" height="1250" alt="image" src="https://github.com/user-attachments/assets/50afe0e4-1c8b-45a0-9c89-308bc1b9c103" />
+<img width="800" alt="image" src="docs/images/order-kafka-fanout.svg" />
 
 
 
@@ -91,7 +91,7 @@ GongGuHaSong/
 | 단계 | 흐름 | 방식 | 이유 |
 |------|------|------|------|
 | 재고 차감 | Order → Product | Feign 동기 | 재고 부족 시 즉시 거절 |
-| 후속 처리 | Order → Kafka → Point, Search, Product | 비동기 팬아웃 | 적립·랭킹·캐시 = 도메인 다름 |
+| 후속 처리 | Order → Kafka → Search, Product | 비동기 팬아웃 | 랭킹·캐시 = 도메인 다름 (포인트 적립은 더 이상 이 경로가 아니다 — 아래 참고) |
 | 결제 | 클라이언트 → Payment (SAGA) | REST 동기 | 포인트 차감·카드 결제·보상까지 오케스트레이터가 순서 제어 |
 
 
@@ -102,21 +102,34 @@ GongGuHaSong/
 
 ### 결제 — SAGA Orchestration
 <br>
-<img width="800" height="1546" alt="image" src="https://github.com/user-attachments/assets/4ad70683-f29e-48d7-a75a-31826fd40b82" />
+<img width="800" alt="image" src="docs/images/payment-saga.svg" />
 
 
 <br>
 <br>
 
-| | 성공 흐름 | 실패 시 보상 |
+| | 성공 흐름 | 결제 생성 직후 실패 시 보상 |
 |---|---|---|
 | STEP 1 | HMAC 위변조 검증 | — |
-| STEP 2 | 포인트 차감 (동기) + 카드 결제 | ③ 포인트 복구, ② 카드 환불 |
-| STEP 3 | 결제 기록 MySQL 저장 | ④ 재고 복구 |
-| 주문 적립 | Kafka로 수량 × 100P 자동 적립 | ① 적립 포인트 회수 |
+| STEP 2 | 포인트 차감 (동기) + 카드 결제 | 포인트 복구, 카드 환불 |
+| STEP 3 | 결제 기록 MySQL 저장 | 재고 복구 |
+| 같은 트랜잭션 | Outbox 적재: `POINT_EARN_PENDING` (적립 "예정"만) | — (예정 적립은 이 트랜잭션에서만 생기므로 되돌릴 적립 자체가 없음) |
 | 보상 실패 시 | — | CompensationOutbox 저장 → 30초 폴링 재시도 (최대 5회) |
 
+> **(갱신)** 적립은 예정(PENDING)·확정(CONFIRM)·취소(CANCEL) 3단계로 분리됐고, 트리거도 order-service의 주문 확정이 아니라 payment-service의 결제 완료·정산이다. 발행은 `OutboxDispatchListener`가 커밋 직후(`AFTER_COMMIT`) 같은 스레드에서 수행하며, Kafka 발행 자체도 브로커 ack까지 블로킹 대기(`PointEarnEventPublisher`, 최대 5초)한다 — "Kafka라서 비동기·응답 시간 무관"은 현재 구현과 다르다. 확정/취소가 어떻게 일어나는지는 바로 아래 "정산 배치" 참고.
 
+<br>
+<br>
+
+### 정산 배치 — 공구 마감 판정과 적립 확정/취소
+<br>
+<img width="900" alt="image" src="docs/images/settlement-batch.svg" />
+
+<br>
+
+5분마다 도는 배치가 마감된 공구를 성사/미달성으로 판정하고, 그 공구의 결제들을 확정(`SETTLED`) 또는 환불(`REFUNDED`)로 정리한다. 분산 락은 없고, unique 제약(판정 중복 방지)과 CAS(`transitionStatus`, 환불·성사 중복 방지) + payment 단위 멱등키로 동시 인스턴스 경쟁을 막는다 — k6(`load-test/8,9,10-*.js`)로 실제 동시 실행을 재현해 검증했다.
+
+검증 중 발견한 것: 환불 1건마다 Outbox 보상(최대 3건)이 `AFTER_COMMIT`에서 동기 블로킹으로 나가는데, 이 시점엔 아직 DB 커넥션이 반환되기 전이다. 10개 인스턴스가 동시에 배치를 돌리자 HikariCP 풀이 고갈돼 7분 41초간 서비스 전체가 영향을 받았다 (단일 인스턴스가 500건을 순차 처리할 땐 19.2초, 문제없음 — "건수"가 아니라 "동시 인스턴스 경쟁"이 원인). 데이터 정합성(이중 환불·포인트 과복구)은 끝까지 깨지지 않았다 — 상세는 `docs/PAYMENT_TROUBLESHOOTING.md` 참고.
 
 <br>
 <br>
