@@ -57,10 +57,10 @@ search-service가 해킹되어도 `search_user` 계정으로는 payment_db의 �
    → 승인 결과 반환
 ```
 
-카드번호는 PG사 서버에만 존재하고, 우리 서버에는 빌링키(토큰)만 저장됩니다. 이렇게 하면.
+카드번호는 PG사 서버에만 존재하고, 우리 서버에는 빌링키(토큰)만 저장됩니다. 이렇게 하면 다음과 같은 장점이 있습니다.
 
-- PCI-DSS 인증이 필요 없습니다. 카드번호를 보관하지 않으므로 PCI-DSS 의무 대상에서 제외
-- 카드번호 유출 위험이 없습니다. 서버가 해킹되어도 빌링키만 노출되며, 빌링키만으로는 결제 불가 (PG사의 API Key가 추가로 필요)
+- PCI-DSS 인증이 필요 없습니다. 카드번호를 보관하지 않으므로 PCI-DSS 의무 대상에서 제외됩니다.
+- 카드번호 유출 위험이 없습니다. 서버가 해킹되어도 빌링키만 노출되며, 빌링키만으로는 결제가 불가능합니다 (PG사의 API Key가 추가로 필요합니다).
 
 > *"결제대행사(PG)를 이용하는 가맹점은 카드정보를 직접 처리하지 않으므로 PCI-DSS 인증 의무가 면제된다."*
 > 출처: 금융감독원 전자금융 감독 규정
@@ -127,15 +127,15 @@ HMAC이 필요한 핵심 상황은 하나입니다. "우리 서버가 외부에�
 
 1. 계약 시: PG사가 Secret Key를 발급 → 양쪽이 동일한 Key 보유
 
-2. 결제 요청 시.
+2. 결제 요청 시:
    우리 서버: HMAC-SHA256("주문123,50000원", Secret Key) = "abc123..."
    → 데이터 + 서명을 함께 전송
 
-3. PG사 수신 시.
+3. PG사 수신 시:
    PG사: HMAC-SHA256("주문123,50000원", Secret Key) = "abc123..."
    → 서명 일치 → 위변조 없음 ✅
 
-   만약 금액이 변조되었다면.
+   만약 금액이 변조되었다면:
    PG사: HMAC-SHA256("주문123,100원", Secret Key) = "xyz789..."
    → 서명 불일치 → 요청 거부 ❌
 ```
@@ -158,15 +158,15 @@ HTTPS만 있으면 도청은 방지되지만, PG사가 우리 서버로 보내�
 
 ### 실제 PG사 적용 사례
 
-토스페이먼츠 결제 승인 API를 예로 들면.
+토스페이먼츠 결제 승인 API를 예로 들면 다음과 같습니다.
 
 ```
 POST https://api.tosspayments.com/v1/payments/confirm
 
-Headers.
+Headers:
   Authorization: Basic {Base64(Secret Key + ':')}
 
-Body.
+Body:
   {
     "paymentKey": "...",    // PG사가 발급한 결제 키
     "orderId": "order-123",
@@ -314,7 +314,7 @@ db.createRole({
 });
 ```
 
-이렇게 하면.
+이렇게 하면 다음과 같이 역할이 구분됩니다.
 - 결제 처리 시: cards에서 카드 정보를 읽고(`find`), 사용 금액을 업데이트(`update`)만 가능
 - 카드 등록/삭제: 별도 관리자 권한이 필요
 - 다른 서비스: cards 테이블에 접근 자체가 불가
@@ -347,12 +347,12 @@ DB 관리자           FULL            FULL              FULL
 
 ```yaml
 # docker-compose.yml: MongoDB 인증 활성화
-mongodb.
+mongodb:
   image: mongo:5.0
-  environment.
+  environment:
     - MONGO_INITDB_ROOT_USERNAME=admin
     - MONGO_INITDB_ROOT_PASSWORD=admin-secret
-  volumes.
+  volumes:
     - ./mongo-init.js:/docker-entrypoint-initdb.d/init.js
 
 # mongo-init.js: 서비스별 사용자 생성
@@ -364,9 +364,9 @@ db.createUser({
 });
 
 # 각 서비스 application.yml
-spring.
-  data.
-    mongodb.
+spring:
+  data:
+    mongodb:
       host: mongodb
       database: payment-db
       username: payment-user
@@ -393,7 +393,7 @@ spring.
 2. SAGA 보상 트랜잭션 + CompensationOutbox: 결제 실패 시 포인트/카드 자동 롤백 (결제 3초 타임아웃 + 부하로 자연 실패를 유도해 검증, 유실률 90.4% → 0%)
 3. 동시성 제어: `@Transactional` + `SELECT FOR UPDATE` 비관적 락 (마이너스 잔액 0건)
 4. API 기반 데이터 접근: 서비스 간 직접 DB 접근 없음 (REST, Kafka)
-5. 카드번호 마스킹: API 응답에서 `---1234` 형태로 반환
+5. 카드번호 마스킹: API 응답에서 `****-****-****-1234` 형태로 반환
 6. 금액 서버 재계산: 프론트엔드 금액 조작 방지
 7. 카드 한도 검증: 결제 시 잔여 한도 확인, 동시 결제 시에도 한도 초과 차단
 

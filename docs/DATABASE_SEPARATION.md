@@ -52,7 +52,7 @@ MongoDB 인스턴스
 
 2. 금융 서비스의 데이터 격리 요건
 
-이 프로젝트는 결제와 포인트를 다루는 서비스입니다. 결제 정보(카드, 결제 내역)와 회원 정보가 같은 database에 있으면.
+이 프로젝트는 결제와 포인트를 다루는 서비스입니다. 결제 정보(카드, 결제 내역)와 회원 정보가 같은 database에 있으면 다음과 같은 문제가 발생할 수 있습니다.
 - payment-service의 보안 취약점이 회원 정보 유출로 이어질 수 있음
 - 개발자가 실수로 다른 서비스의 데이터를 직접 수정할 수 있음
 
@@ -115,9 +115,9 @@ order-service → REST → member-service → MongoDB(member-db)
 
 ```yaml
 # 변경 전 (모든 서비스 동일)
-spring.
-  data.
-    mongodb.
+spring:
+  data:
+    mongodb:
       database: sm
 
 # 변경 후 (서비스별)

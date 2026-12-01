@@ -118,7 +118,7 @@ GET http://localhost:3002/ws/search/info 503 (Service Unavailable)
 
 503 Service Unavailable은 API Gateway가 요청을 받았지만 라우팅할 백엔드 서비스를 찾지 못했다는 의미입니다.
 
-Spring Cloud Gateway는 Eureka에서 서비스 목록을 가져와 라우팅하는데, `lb://service-name` 형태의 라우트는 Eureka에 해당 서비스가 등록되어야 동작합니다. 서비스를 재배포하면.
+Spring Cloud Gateway는 Eureka에서 서비스 목록을 가져와 라우팅하는데, `lb://service-name` 형태의 라우트는 Eureka에 해당 서비스가 등록되어야 동작합니다. 서비스를 재배포하면:
 
 1. Docker 컨테이너 재시작
 2. Spring Boot 기동 (~10~20초)
@@ -179,16 +179,16 @@ Elasticsearch가 이미 완전히 기동된 상태에서 search-service를 재�
 
 근본 해결: docker-compose에서 Elasticsearch에 healthcheck를 추가하고, search-service가 healthy 상태에서만 시작하도록 설정해야 합니다.
 ```yaml
-elasticsearch.
-  healthcheck.
+elasticsearch:
+  healthcheck:
     test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
     interval: 10s
     timeout: 5s
     retries: 10
 
-search-service.
-  depends_on.
-    elasticsearch.
+search-service:
+  depends_on:
+    elasticsearch:
       condition: service_healthy
 ```
 
@@ -229,7 +229,7 @@ docker-compose restart zookeeper kafka
 
 Zookeeper를 먼저 재시작하면 이전 세션이 정리되고, 그 다음 Kafka가 시작하면 정상적으로 브로커를 등록할 수 있습니다.
 
-깨끗하게 하려면.
+깨끗하게 하려면:
 ```bash
 docker-compose down && docker-compose up -d
 ```
@@ -255,7 +255,7 @@ GET /search?keyword=나이키 에어포스 공구 → 500 Internal Server Error
 
 search-service 로그를 확인했습니다.
 ```
-InvalidDataAccessApiUsageException.
+InvalidDataAccessApiUsageException:
 Cannot constructQuery '*"나이키 에"*'. Use expression or multiple clauses instead.
 ```
 
@@ -379,8 +379,8 @@ rankings.sort((a, b) -> {
 
 ## 최종 정리
 
-이번 트러블슈팅에서 공통적으로 느낀 것은, 문제의 원인이 내가 작성한 코드가 아닌 인프라 레이어에 있는 경우가 많다는 점입니다. Nginx 리다이렉트, Eureka 캐시 갱신 지연, Elasticsearch 기동 순서, Kafka 세션 충돌: 이 모든 문제는 애플리케이션 코드만 보면 원인을 찾을 수 없습니다.
+이번 트러블슈팅에서 공통적으로 느낀 것은, 문제의 원인이 내가 작성한 코드가 아닌 인프라 레이어에 있는 경우가 많다는 점입니다. Nginx 리다이렉트, Eureka 캐시 갱신 지연, Elasticsearch 기동 순서, Kafka 세션 충돌 등, 이 모든 문제는 애플리케이션 코드만 보면 원인을 찾을 수 없습니다.
 
-MSA 환경에서 백엔드 개발자가 코드만 잘 짜는 것으로는 부족합니다. 서비스가 실제로 사용자에게 도달하기까지의 전체 경로: 브라우저 → Nginx → API Gateway → Eureka → 백엔드 서비스 → DB/ES/Kafka: 를 이해하고, 각 레이어에서 발생할 수 있는 문제를 디버깅할 수 있어야 합니다.
+MSA 환경에서 백엔드 개발자가 코드만 잘 짜는 것으로는 부족합니다. 서비스가 실제로 사용자에게 도달하기까지의 전체 경로(브라우저 → Nginx → API Gateway → Eureka → 백엔드 서비스 → DB/ES/Kafka)를 이해하고, 각 레이어에서 발생할 수 있는 문제를 디버깅할 수 있어야 합니다.
 
 가장 큰 교훈: "안 된다"고 느꼈을 때, 코드를 수정하기 전에 `curl -v`로 실제 HTTP 응답을 먼저 확인합시다. 대부분의 시간 낭비는 원인을 잘못 짚고 코드를 수정하는 데서 발생했습니다.
