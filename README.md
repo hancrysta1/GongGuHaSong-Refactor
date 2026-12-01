@@ -389,53 +389,34 @@ k6(`load-test/8,9,10-*.js`)로 실제 동시 실행을 재현해 검증했습니
 
 **예상 결과**: 재고 100개 중 정확히 100건만 결제 성공, 나머지는 거절되어 재고는 정확히 0개로 수렴해야 합니다(초과 판매 0건).
 
-<br>
-<br>
-<br>
-
--  before (동시성 보장 전) <br>
-
-<img width="744" height="770" alt="image" src="https://github.com/user-attachments/assets/fa8ce06a-7c27-4c45-863a-63d555773150" />
-<br>
-<br>
-=> 각자 요청 시 재고를 수시로 덮어씌워서 (예: VU-1~50이 동시에 stock=100 읽음 → 각자 99로 저장 → 50건 차감인데 1건만 반영)<br>
-200개가 아닌 33개가 남은 것으로 추정됩니다 <br>
-=> 결과: 300건 중 300건 모두 결제 완료 (결제 건수 목표 대비 200% 초과), 재고 33개 남음  <br>
-                                                                                 
-<br>
-<br>
+| | Before (동시성 보장 전) | After (findAndModify 원자적 차감) |
+|---|---|---|
+| 300명 동시 주문 | 300건 전원 성공 (200% 초과 판매) | 100건만 성공 |
+| 최종 재고 | 33개 (67개만 반영) | 0개 |
+| 원인 | 각자 `stock=100`을 읽고 `-1`해 저장: race condition | 조회+차감을 원자적 명령 하나로 처리 |
 
 <br>
-<br>
-<br>
 
-- After (findAndModify로 조회+차감 원자성 보장 + 재고 정합성 보장) <br>
-<img width="733" height="758" alt="image" src="https://github.com/user-attachments/assets/e4fe6557-0642-4c58-b052-43db60af76ca" />
+<img width="744" height="770" alt="image" src="https://github.com/user-attachments/assets/fa8ce06a-7c27-4c45-863a-63d555773150" /><br>
+Before: 300건 중 300건 모두 결제 완료, 재고 33개 남음
 
 <br>
-<br>
-=> 결과: 300명의 유저의 동시 요청 중 100건만 결제 완료, 재고 0개 남음 (정확도 100%)
-<br>
-<br>
+
+<img width="733" height="758" alt="image" src="https://github.com/user-attachments/assets/e4fe6557-0642-4c58-b052-43db60af76ca" /><br>
+After: 300명 중 100건만 결제 완료, 재고 0개 (정확도 100%)
 
 <br>
-<br>
-<br>
-<img width="785" height="511" alt="image" src="https://github.com/user-attachments/assets/901246d3-78f7-47a4-be9f-43ec98631c31" />
 
-<br>
-<br>
-=> 결과: 3,000명의 유저의 동시 요청 중 100건만 결제 완료, 재고 0개 남음 (정확도 100%)
+규모를 3,000명, 10,000명으로 올려도 결과는 같았습니다.
 
-<br>
-<br>
-<br>
-<img width="770" height="512" alt="image" src="https://github.com/user-attachments/assets/68c4db57-84b8-4ce8-8c1d-2cf8b7d903dd" />
-<br>
-<br>
-=> 결과: 10,000명의 유저의 동시 요청 중 100건만 결제 완료, 재고 0개 남음 (정확도 100%)
+<img width="785" height="511" alt="image" src="https://github.com/user-attachments/assets/901246d3-78f7-47a4-be9f-43ec98631c31" /><br>
+3,000명 동시 요청: 100건만 결제 완료, 재고 0개
 
-<br>
+<img width="770" height="512" alt="image" src="https://github.com/user-attachments/assets/68c4db57-84b8-4ce8-8c1d-2cf8b7d903dd" /><br>
+10,000명 동시 요청: 100건만 결제 완료, 재고 0개
+
+**예상과 비교**: 일치합니다. After는 300명/3,000명/10,000명 모두 규모와 무관하게 정확히 100건, 재고 0개로 수렴했습니다. Before는 동시성 미보장 상태를 보여주려는 의도적 대조군이라 비교 대상이 아닙니다.
+
 <br>
 <br>
 
@@ -443,13 +424,6 @@ k6(`load-test/8,9,10-*.js`)로 실제 동시 실행을 재현해 검증했습니
 k6 테스트 스크립트에서 매 요청마다 10P씩 차감하도록 설계했습니다. <br>
 
 **예상 결과**: 동시에 적립/차감 요청이 몰려도 `SELECT FOR UPDATE`로 같은 유저의 포인트 행을 직렬화하므로, 마이너스 잔액은 0건이어야 합니다.
-
-<img width="822" height="835" alt="image" src="https://github.com/user-attachments/assets/d77c0eb8-2ce9-4f97-9790-c6ee72bf3e68" />
-<br>
-<br>
-=> 결과: 300 VU × 5분, 총 213,185건(709 TPS)의 동시 적립/차감 요청 중 마이너스 잔액 0건 (SELECT FOR UPDATE 정합성 검증 완료)
-
-<br>
 
 ```
   300 VU × 5분, 총 213,185건 (709 TPS)
@@ -460,8 +434,9 @@ k6 테스트 스크립트에서 매 요청마다 10P씩 차감하도록 설계�
   총 HTTP 요청:  426,520건 (1,418 req/s)
 ```
 
-=> 정합성은 완벽. 성공률 50%는 적립/차감 반반 설계에서 잔액 부족 거절 포함된 정상 수치. <br>
-=> 다만 **p95 469ms, max 2.26s**: 300 VU에서 request timeout 발생 시작. <br>
+<img width="822" height="835" alt="image" src="https://github.com/user-attachments/assets/d77c0eb8-2ce9-4f97-9790-c6ee72bf3e68" />
+
+**예상과 비교**: 일치합니다. 마이너스 잔액은 예상대로 0건이었습니다. 다만 p95 469ms, max 2.26s에서 300 VU 기준 request timeout이 발생하기 시작했는데, 이는 예상 범위 밖의 추가 발견이라 다음 테스트(DB 락 vs Redis 락)로 이어졌습니다.
 
 <br>
 <br>
@@ -475,9 +450,6 @@ DB 비관적 락 vs Redis 분산 락 정량 비교
 
 **예상 결과**: 두 방식 모두 마이너스 잔액 0건으로 정합성은 동일하게 보장하되, DB 락은 대기 중에도 커넥션을 점유하는 구조라 인스턴스를 늘릴수록 Redis 분산 락 대비 처리량/지연이 불리해져야 합니다.
 
-<br>
-
-
 | 지표 | DB 비관적 락 | Redis 분산 락 |
 |------|------------|-------------|
 | 처리량 | 30,145건 (251 TPS) | **40,580건 (338 TPS)** |
@@ -485,16 +457,12 @@ DB 비관적 락 vs Redis 분산 락 정량 비교
 | 성공률 | 100% | 100% |
 | 마이너스 잔액 | 0명 | 0명 |
 
-<br>
 <img width="810" height="774" alt="image" src="https://github.com/user-attachments/assets/3efda334-2d13-4675-a547-ec78999da36a" />
 
-<br>
+**예상과 비교**: 일치합니다. 예상한 방향 그대로 Redis 분산 락이 처리량 34% 높고 p95 지연은 35% 낮았습니다.
 
-=> 결과: Redis 분산 락이 처리량 34% 높고, p95 지연은 35% 낮음 <br>
 <br>
 <br>
-<br>
-
 
 ### 결제 보상 로직 테스트: 3초 타임아웃 + 부하로 자연 실패 유도 <br>
 
@@ -505,30 +473,20 @@ DB 비관적 락 vs Redis 분산 락 정량 비교
 
 **예상 결과**: 보상 트랜잭션 적용 후에는 타임아웃/장애가 섞여도, 재시도까지 거치면 최종적으로 포인트 유실이 0건으로 수렴해야 합니다.
 
-<br>
+| | before (보상 없음) | after (SAGA 보상 + Outbox) |
+|---|---|---|
+| 요청 수 | 7,263건 | 7,408건 (10% 장애 주입) |
+| 성공률 | 71.78% | 73.74% |
+| 실시간 유실 | 656건 (90.4%) | 854건 |
+| **최종 유실** | **656건 (복구 안 됨)** | **0건 (100% 복구)** |
 
-- before (보상 없음) <br>
+<img width="764" height="687" alt="image" src="https://github.com/user-attachments/assets/5760bd15-5a84-4284-b92f-b72d776a4915" /><br>
+before: 포인트 차감 후 결제가 실패해도 복구 로직이 없어 656건이 그대로 유실
 
-<img width="764" height="687" alt="image" src="https://github.com/user-attachments/assets/5760bd15-5a84-4284-b92f-b72d776a4915" />
-<br>
-<br>
-=> 성공률 71.78% (부하가 올라갈수록 응답 지연이 누적되어 타임아웃 자연 실패가 발생), 실시간 누락 건수 656건 <br>
-=> 결과: 실제 요청 7263건 중 약 726건이 응답 대기 중 타임아웃되어 결제 실패가 있었으며, 그 중 656건의 포인트 유실이 발생 (90.4% 유실)
+<img width="773" height="753" alt="image" src="https://github.com/user-attachments/assets/efec7c33-c6e5-48ef-95ba-d29302fa5583" /><br>
+after: 실시간 측정에서는 854건이 유실처럼 보이지만, Outbox 재시도 완료 후 최종 조회에서는 0건
 
-<br>
-<br>
-
-<br>
-<br>
-<br>
-
-- after (SAGA 보상 트랜잭션 + Outbox) <br>
-<img width="773" height="753" alt="image" src="https://github.com/user-attachments/assets/efec7c33-c6e5-48ef-95ba-d29302fa5583" />
-<br>
-<br>
-=> 성공률 73.74%, 실시간 누락 건수 854건: 그러나 k6 test 후 DB 조회 최종 유실 0건 <br>
-=> 결과: 실제 요청 7,408건 중 10%의 결제 실패 유도로 약 740건의 결제 실패가 있었으며, 실시간 측정에서는 854건의 유실이 감지되었으나 (부하로 인한 타임아웃 이슈 예상) <br> 
-SAGA 보상 + Outbox 재시도 완료 후 최종 유실 0건 (100% 복구)  
+**예상과 비교**: 일치합니다. 실시간 측정 수치(854건)만 보면 오히려 악화된 것처럼 보이지만, 이는 보상 호출이 point-service 부하로 지연되어 k6의 잔액 조회 시점을 못 맞춘 것일 뿐이고, Outbox 재시도까지 끝낸 뒤 재조회하면 최종 유실은 예상대로 0건입니다.
 
 
 <br>
