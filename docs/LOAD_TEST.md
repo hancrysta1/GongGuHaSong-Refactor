@@ -33,7 +33,7 @@
 SAGA 보상의 기능 검증만 필요하다면 단건 실패 케이스만으로 충분하다. 하지만 실제 운영에서 부분 실패는 트래픽이 몰릴 때 발생한다. 카드사 API가 평소에는 정상이지만 블랙프라이데이에 타임아웃이 터지고, DB 커넥션 풀이 포화되면서 결제 중간에 실패하는 식이다.
 
 그래서 두 조건을 결합한다:
-- **장애 주입 10%**: 포인트 차감 후 · 결제 저장 전에 서버가 예외를 던짐 → STEP 2는 커밋됐는데 STEP 3이 실패하는, SAGA 보상이 필요한 바로 그 상태를 만든다
+- **장애 주입 10%**: 포인트 차감 후 / 결제 저장 전에 서버가 예외를 던짐 → STEP 2는 커밋됐는데 STEP 3이 실패하는, SAGA 보상이 필요한 바로 그 상태를 만든다
 - **부하 (50→100→200→300명)**: 동시 요청이 증가할수록 응답 지연이 누적되어 자연스럽게 일부 결제가 타임아웃을 넘김. 동시에 보상 로직이 안정적으로 동작하는지 확인한다
 
 장애 주입 없이 부하만 걸면 로컬 Docker 환경에서는 서비스 간 통신이 거의 실패하지 않아 SAGA 보상이 개입할 일이 없다. 실제로 장애 주입을 끄고 측정했더니 6,000건 넘는 결제 동안 보상이 **한 번도 실행되지 않았다.** 반대로 부하 없이 장애만 주입하면 "1명이 결제할 때는 되는데 300명이 동시에 보상 요청을 보내면?" 을 알 수 없다.
@@ -87,11 +87,11 @@ docker compose up -d payment-service
 
 당연한 결과였다. 클라이언트가 응답을 안 기다리고 끊는 것과, 서버가 중간에 실패하는 것은 다른 사건이다. 클라이언트가 타임아웃을 내도 서버는 STEP 2 → STEP 3을 끝까지 정상 처리하므로 `catch` 블록에 들어갈 일이 없다. 이때 나오는 "최종 유실 0건"은 보상이 복구해서가 아니라 **애초에 잃은 게 없어서** 0이다. 검증으로서 의미가 없다.
 
-그래서 포인트 차감 후 · 결제 저장 전에 확률적으로 예외를 던지는 장애 주입을 설정값(`payment.chaos.failure-rate`, 기본 0)으로 되살렸다. 서버 측 부분 실패가 있어야 SAGA 보상이 실제로 실행된다.
+그래서 포인트 차감 후 / 결제 저장 전에 확률적으로 예외를 던지는 장애 주입을 설정값(`payment.chaos.failure-rate`, 기본 0)으로 되살렸다. 서버 측 부분 실패가 있어야 SAGA 보상이 실제로 실행된다.
 
 <br>
 
-## 3. 재고 동시성 — Before vs After
+## 3. 재고 동시성: Before vs After
 
 ### Before: Read-Check-Write (잠금 없음)
 
@@ -136,14 +136,14 @@ k6 run 2-stock-after.js
 
 <br>
 
-## 4. SAGA 보상 트랜잭션 — Before vs After
+## 4. SAGA 보상 트랜잭션: Before vs After
 
 ### 테스트 조건
 
 - 50 → 100 → 200 → 300명 단계별 (각 1분, 총 약 6분)
 - 1인 1결제
-- **장애 주입 10%**: 포인트 차감 후 · 결제 저장 전에 서버가 확률적으로 예외를 던짐 (`PAYMENT_CHAOS_FAILURE_RATE=0.1`)
-- k6 클라이언트 요청 타임아웃은 10초 — 부하가 몰리면 여기서도 실패가 나지만, 이건 서버가 정상 처리한 건이라 보상 대상이 아니다
+- **장애 주입 10%**: 포인트 차감 후 / 결제 저장 전에 서버가 확률적으로 예외를 던짐 (`PAYMENT_CHAOS_FAILURE_RATE=0.1`)
+- k6 클라이언트 요청 타임아웃은 10초: 부하가 몰리면 여기서도 실패가 나지만, 이건 서버가 정상 처리한 건이라 보상 대상이 아니다
 - 검증: 결제 실패 시 포인트가 복구되는가?
 
 타임아웃 코드:
@@ -291,7 +291,7 @@ k6 run load-test/4-saga-after.js
 
 이번 환경에서는 즉시 보상이 전부 성공해서 **Outbox가 발동하지 않았다.** 커넥션 풀이 고갈될 만큼 몰리지 않았다는 뜻이고, 그래서 Outbox의 실효성은 부하 테스트가 아니라 아래의 결정적 테스트로 따로 확인했다.
 
-### Outbox 실복구 — 장애를 직접 만들어서 확인
+### Outbox 실복구: 장애를 직접 만들어서 확인
 
 부하에 의존하면 Outbox가 발동할지 안 할지가 실행마다 달라진다. 보상 대상 서비스를 아예 내려버리면 결정적으로 재현된다.
 
@@ -303,7 +303,7 @@ product-service 복구
   → 25초 후 status=COMPLETED, 재고 50 → 51
 ```
 
-이미 적용된 보상을 Outbox가 같은 키로 다시 보낸 경우도 함께 확인했다. 재고는 51에서 움직이지 않았고 행만 COMPLETED로 바뀌었다 — 중복 발송 방어가 실제로 동작한 장면이다.
+이미 적용된 보상을 Outbox가 같은 키로 다시 보낸 경우도 함께 확인했다. 재고는 51에서 움직이지 않았고 행만 COMPLETED로 바뀌었다: 중복 발송 방어가 실제로 동작한 장면이다.
 
 ### 멱등성 결정적 테스트
 
@@ -333,25 +333,25 @@ Outbox는 최대 5회 재시도하고, 그래도 실패하면 `FAILED`로 남긴
 
 부하 상황에서 "point-service에서는 커밋됐는데 응답만 유실"되는 경우가 있다. payment-service는 이걸 실패로 보고 Outbox에 적재하므로, 재시도가 그대로 나가면 포인트가 두 번 복구된다.
 
-그래서 즉시 보상과 Outbox 재시도가 **같은 멱등성 키**를 쓴다. 키의 범위는 되돌릴 대상이 생기는 횟수를 따른다 — 포인트 복구는 결제 시도마다 차감이 새로 생기므로 `{orderId}:{attemptId}:{타입}`, 재고 복구와 적립 회수는 주문당 한 번만 생기므로 `{orderId}:{타입}`. point-service는 `point_history.idempotency_key`에 유니크 제약을 두고, 이미 적용된 키면 잔액을 건드리지 않고 현재 잔액을 반환한다. 키 검사는 `SELECT FOR UPDATE`로 행 잠금을 잡은 뒤에 하기 때문에, 같은 키의 동시 요청도 직렬화되어 한 번만 적용된다. 재고 복구도 같은 키를 문서의 `restoredKeys`에 남기고 `findAndModify` 조건으로 걸러낸다.
+그래서 즉시 보상과 Outbox 재시도가 **같은 멱등성 키**를 쓴다. 키의 범위는 되돌릴 대상이 생기는 횟수를 따른다: 포인트 복구는 결제 시도마다 차감이 새로 생기므로 `{orderId}:{attemptId}:{타입}`, 재고 복구와 적립 회수는 주문당 한 번만 생기므로 `{orderId}:{타입}`. point-service는 `point_history.idempotency_key`에 유니크 제약을 두고, 이미 적용된 키면 잔액을 건드리지 않고 현재 잔액을 반환한다. 키 검사는 `SELECT FOR UPDATE`로 행 잠금을 잡은 뒤에 하기 때문에, 같은 키의 동시 요청도 직렬화되어 한 번만 적용된다. 재고 복구도 같은 키를 문서의 `restoredKeys`에 남기고 `findAndModify` 조건으로 걸러낸다.
 
 카드 환불은 payment-service 안의 로컬 DB 연산이라 "성공했는데 응답만 유실"되는 구간이 없어 키를 두지 않았다.
 
 <br>
 
-## 5. 포인트 동시성 — MySQL SELECT FOR UPDATE
+## 5. 포인트 동시성: MySQL SELECT FOR UPDATE
 
 ### 왜 이 테스트가 필요한가
 
-주문이 발생하면 결제 API에서 포인트 차감(`usePoints`, 동기)이 실행되고, 거의 동시에 Kafka를 통해 포인트 적립(`earnPoints`, 비동기)이 point-service에 도착한다. 두 요청이 같은 유저의 같은 포인트 행을 동시에 수정하는 상황이 생긴다.
+결제가 완료되면 payment-service가 같은 트랜잭션에서 Outbox에 적립 "예정"(PENDING) 행을 적재하고, 커밋 직후 `OutboxDispatchListener`가 Kafka(`point-earn-events`)로 발행한다. point-service는 이 이벤트를 PENDING(예정, 아직 사용 불가)/CONFIRM(공구 성사 시 확정)/CANCEL(미달성 시 취소) 중 하나로 처리한다. 결제 차감(`usePoints`, 동기)과 이 적립 이벤트가 같은 유저의 같은 포인트 행을 동시에 건드릴 수 있다는 동시성 문제의 본질은 그대로다.
 
-Kafka는 비동기라 적립이 늦게 오면 괜찮지 않나 싶을 수 있는데, Kafka 소비 지연은 수 밀리초 수준이라 결제 차감과 거의 동시에 도착한다. 그리고 순서가 바뀌어도(적립이 먼저든 차감이 먼저든) 결과는 같아야 한다.
+다만 "Kafka라서 비동기이고 영향 없다"고 단정할 수는 없다. `PointEarnEventPublisher`가 `kafkaTemplate.send(...).get(5, SECONDS)`로 브로커 ack까지 동기 대기하고, 이 호출이 결제 트랜잭션의 `AFTER_COMMIT` 리스너에서 커밋 스레드 그대로 실행되기 때문이다. point-service의 소비 지연 자체는 여전히 수 밀리초 수준이지만, 발행 쪽이 결제 스레드를 블로킹할 수 있다는 건 별개 문제다 (상세: [PAYMENT_TROUBLESHOOTING.md 13장](PAYMENT_TROUBLESHOOTING.md)).
 
 이걸 가능하게 하는 게 `SELECT FOR UPDATE`(비관적 락)다. 같은 유저의 포인트 행에 대해 먼저 도착한 요청이 트랜잭션을 끝낼 때까지 다음 요청을 대기시킨다.
 
 ```
-결제 API:  usePoints(-100P)  → SELECT FOR UPDATE → 행 잠금 → 차감 → COMMIT → 잠금 해제
-Kafka:     earnPoints(+100P) → SELECT FOR UPDATE → 대기...                → 잠금 획득 → 적립 → COMMIT
+결제 API:  usePoints(-100P)       → SELECT FOR UPDATE → 행 잠금 → 차감 → COMMIT → 잠금 해제
+Kafka:     PENDING 반영(+100P)    → SELECT FOR UPDATE → 대기...                → 잠금 획득 → 반영 → COMMIT
 ```
 
 카프카에서 대기하는 게 아니라, point-service의 DB에서 대기하는 거다. 카프카는 메시지를 전달하는 역할이고, 정합성은 DB 락이 책임진다. 차감이 먼저 실행돼서 잔액이 0이 되어도 적립은 대기하다가 차감이 끝난 후에 실행되니까 최종 잔액은 맞고, 마이너스도 나지 않는다.
@@ -382,7 +382,7 @@ k6 run 5-point-concurrency.js
 
 <br>
 
-## 6. DB 비관적 락 vs Redis 분산 락 — 스케일아웃 환경 비교
+## 6. DB 비관적 락 vs Redis 분산 락: 스케일아웃 환경 비교
 
 ### 왜 이 테스트가 필요한가
 
@@ -484,7 +484,7 @@ Redis 분산 락은 락 대기를 `@Transactional` 바깥에서 처리한다. �
 | `order_success` | 주문 성공 건수 | 재고 이하 |
 | `rollback_missing` | 결제 실패 + 포인트 유실 | 0 |
 | `overdraft_detected` | 마이너스 잔액 발생 | 0 |
-| `success_rate` | 성공률 | — |
+| `success_rate` | 성공률 | 기준 없음 |
 
 <br>
 
@@ -492,10 +492,10 @@ Redis 분산 락은 락 대기를 `@Transactional` 바깥에서 처리한다. �
 
 | 파일 | 용도 |
 |------|------|
-| `1-stock-before.js` | 재고 동시성 Before — race condition 확인 |
-| `2-stock-after.js` | 재고 동시성 After — 원자적 차감 검증 |
-| `3-saga-before.js` | SAGA Before — 보상 없이 유실률 측정 |
-| `4-saga-after.js` | SAGA After — 보상 적용 후 검증 |
-| `5-point-concurrency.js` | 포인트 동시성 — SELECT FOR UPDATE 검증 (300VU × 5분) |
-| `6-db-vs-redis-lock.js` | DB 락 vs Redis 락 — 단일 인스턴스 비교 |
-| `7-multiinstance-lock.js` | DB 락 vs Redis 락 — 멀티 인스턴스 비교 (nginx LB) |
+| `1-stock-before.js` | 재고 동시성 Before: race condition 확인 |
+| `2-stock-after.js` | 재고 동시성 After: 원자적 차감 검증 |
+| `3-saga-before.js` | SAGA Before: 보상 없이 유실률 측정 |
+| `4-saga-after.js` | SAGA After: 보상 적용 후 검증 |
+| `5-point-concurrency.js` | 포인트 동시성: SELECT FOR UPDATE 검증 (300VU × 5분) |
+| `6-db-vs-redis-lock.js` | DB 락 vs Redis 락: 단일 인스턴스 비교 |
+| `7-multiinstance-lock.js` | DB 락 vs Redis 락: 멀티 인스턴스 비교 (nginx LB) |

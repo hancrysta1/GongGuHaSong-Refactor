@@ -1,4 +1,4 @@
-# 결제 시스템 트러블슈팅 — SAGA 보상 트랜잭션 + 동시성 제어
+# 결제 시스템 트러블슈팅: SAGA 보상 트랜잭션 + 동시성 제어
 
 ## 1. 문제 상황
 
@@ -22,7 +22,7 @@ k6 부하 테스트 스크립트에서 "결제 요청 전 포인트 잔액 조�
 
 ---
 
-## 2. 원인 분석 — 왜 이런 일이 생기는가
+## 2. 원인 분석: 왜 이런 일이 생기는가
 
 ### 단일 DB에서는 `@Transactional`로 해결되는 문제
 
@@ -31,7 +31,7 @@ k6 부하 테스트 스크립트에서 "결제 요청 전 포인트 잔액 조�
 하지만 `@Transactional`은 로컬 트랜잭션이다. 같은 DB에 연결된 SQL만 묶을 수 있고, 다른 서비스의 다른 DB에서 일어나는 연산은 묶을 수 없다.
 
 ```java
-// 모놀리식 — 문제 없음
+// 모놀리식: 문제 없음
 @Transactional
 public void pay(String userId, int amount) {
     pointRepository.deduct(userId, amount);   // 같은 DB
@@ -65,7 +65,7 @@ Chris Richardson의 *"Microservices Patterns"*에서는 이를 "분산 트랜잭
 ### 우리 코드에서의 실제 문제
 
 ```java
-// PaymentService.createPayment() — SAGA 적용 전
+// PaymentService.createPayment(): SAGA 적용 전
 pointRestClient.usePoints(userId, pointUsed, ...);  // ① point-service REST 호출 → 포인트 차감 커밋됨
 // ↑ 이 시점에서 point-db에는 이미 반영됨
 
@@ -79,7 +79,7 @@ paymentRepository.save(payment);  // ② payment-db에 저장
 
 ---
 
-## 3. 처음 든 생각 — "그냥 try-catch로 되지 않나?"
+## 3. 처음 든 생각: "그냥 try-catch로 되지 않나?"
 
 솔직히 처음에는 이렇게 생각했다.
 
@@ -94,7 +94,7 @@ paymentRepository.save(payment);  // ② payment-db에 저장
 
 ---
 
-## 4. 정량화 — 실제로 얼마나 문제인지 측정
+## 4. 정량화: 실제로 얼마나 문제인지 측정
 
 말로만 "문제될 수 있다"로는 부족하다. 실제로 얼마나 누락되는지 수치를 뽑았다.
 
@@ -115,17 +115,17 @@ paymentRepository.save(payment);  // ② payment-db에 저장
 실패 유도 없이, 순수하게 동시 사용자를 최대 1000명까지 올린다.
 
 ```
-0:00~0:30  — 0 → 50명 (워밍업)
-0:30~1:30  — 50 → 200명
-1:30~2:30  — 200 → 500명
-2:30~3:30  — 500 → 1000명
-3:30~4:00  — 1000 → 0명 (정리)
-4:30~5:00  — 500명 스파이크 (인기 공구 오픈 시뮬레이션)
+0:00~0:30 : 0 → 50명 (워밍업)
+0:30~1:30 : 50 → 200명
+1:30~2:30 : 200 → 500명
+2:30~3:30 : 500 → 1000명
+3:30~4:00 : 1000 → 0명 (정리)
+4:30~5:00 : 500명 스파이크 (인기 공구 오픈 시뮬레이션)
 ```
 
 검증 항목:
-- `point_inconsistency` — 결제 성공인데 포인트가 정확히 차감 안 됨 (이중 차감 or 차감 누락)
-- `overdraft_detected` — 잔액이 마이너스가 됨 (잔액 검증 우회)
+- `point_inconsistency`: 결제 성공인데 포인트가 정확히 차감 안 됨 (이중 차감 or 차감 누락)
+- `overdraft_detected`: 잔액이 마이너스가 됨 (잔액 검증 우회)
 
 이 테스트에서 두 항목 모두 0건이면, `SELECT FOR UPDATE`가 동시 1000명 환경에서도 정상 동작한다는 의미.
 
@@ -156,10 +156,10 @@ const payRes = http.post(`${PAYMENT_URL}/payment`, JSON.stringify({...}), {
 #### 테스트 시나리오
 
 ```
-0:00~1:00  — 50명 동시 결제 (타임아웃 3초)
-1:30~2:30  — 100명
-3:00~4:00  — 200명
-4:30~5:30  — 300명
+0:00~1:00 : 50명 동시 결제 (타임아웃 3초)
+1:30~2:30 : 100명
+3:00~4:00 : 200명
+4:30~5:30 : 300명
 ```
 
 총 건수(약 22,998건)는 목표치가 아니라, 위 시나리오를 실행했을 때 처리된 결과값이다. 단계적으로 올린 이유는 50명에서 정상이어도 300명에서 문제가 발생할 수 있기 때문이다. VU 수가 늘수록 응답 지연이 누적되어 자연 실패율도 함께 올라간다.
@@ -200,14 +200,14 @@ if (!success && pointsAfter < pointsBefore) {
 
 | 시간 | 실제 운영에서 일어나는 일 | 이 테스트에서 재현하는 방법 |
 |---|---|---|
-| 0:00~1:00 | 공구 오픈 직후, 초기 유입 | 50명 — SAGA 보상 기본 동작 확인 |
-| 1:30~2:30 | SNS 공유로 트래픽 증가 | 100명 — 동시 요청이 늘면서 응답 지연 발생 |
-| 3:00~4:00 | 마감 임박 알림으로 접속 폭증 | 200명 — 여러 요청이 같은 DB 행을 동시에 잡으려고 대기, 타임아웃 증가 |
-| 4:30~5:30 | 피크 트래픽 | 300명 — 최대 동시성에서 타임아웃 누적 + 이중 차감 발생 여부 검증 |
+| 0:00~1:00 | 공구 오픈 직후, 초기 유입 | 50명: SAGA 보상 기본 동작 확인 |
+| 1:30~2:30 | SNS 공유로 트래픽 증가 | 100명: 동시 요청이 늘면서 응답 지연 발생 |
+| 3:00~4:00 | 마감 임박 알림으로 접속 폭증 | 200명: 여러 요청이 같은 DB 행을 동시에 잡으려고 대기, 타임아웃 증가 |
+| 4:30~5:30 | 피크 트래픽 | 300명: 최대 동시성에서 타임아웃 누적 + 이중 차감 발생 여부 검증 |
 
-- **3초 타임아웃** — 실제 운영에서 서버 간 네트워크가 느려지거나 끊기는 상황 재현. 부하가 올라갈수록 응답 지연이 누적되어 자연스럽게 일부 결제가 타임아웃되고, 이 시점에 "포인트는 차감됐는데 결제 기록은 없는" 부분 실패가 발생.
+- **3초 타임아웃**: 실제 운영에서 서버 간 네트워크가 느려지거나 끊기는 상황 재현. 부하가 올라갈수록 응답 지연이 누적되어 자연스럽게 일부 결제가 타임아웃되고, 이 시점에 "포인트는 차감됐는데 결제 기록은 없는" 부분 실패가 발생.
 
-핵심은 **"부분 실패가 일어나는 최악의 타이밍"을 부하만으로 자연스럽게 만든 것**이다. 포인트 차감은 성공했는데 결제 기록 저장 전에 클라이언트가 응답을 못 받는 순간 — 이 타이밍이 실제 운영에서 돈이 사라지는 원인이고, 이 테스트는 정확히 그 구간을 짧은 타임아웃으로 재현한다.
+핵심은 **"부분 실패가 일어나는 최악의 타이밍"을 부하만으로 자연스럽게 만든 것**이다. 포인트 차감은 성공했는데 결제 기록 저장 전에 클라이언트가 응답을 못 받는 순간: 이 타이밍이 실제 운영에서 돈이 사라지는 원인이고, 이 테스트는 정확히 그 구간을 짧은 타임아웃으로 재현한다.
 
 ---
 
@@ -230,13 +230,13 @@ if (!success && pointsAfter < pointsBefore) {
 
 결제가 실패한 2,380건 전부에서 포인트가 차감된 채 복구되지 않았다.
 
-실패한 건의 100%가 포인트 유실 — 현재 코드에 보상 트랜잭션이 전혀 없기 때문.
+실패한 건의 100%가 포인트 유실: 현재 코드에 보상 트랜잭션이 전혀 없기 때문.
 
 일 10만 건 결제 기준으로 환산하면, 같은 실패율에서 매일 약 10,000건의 포인트 유실이 발생한다. 실패율이 1%라 해도 매일 1,000건. 결제 도메인에서 이건 허용 불가능한 수치다.
 
 ---
 
-## 6. SAGA 패턴 적용 — Orchestration 방식
+## 6. SAGA 패턴 적용: Orchestration 방식
 
 ### 왜 Orchestration인가?
 
@@ -362,7 +362,7 @@ t6: Outbox 스케줄러 재시도: 100P 회수 → 잔액 14,700P ✅
 
 이 과정에서 분산 환경에서 SAGA가 동작하는 방식을 이해하게 됐다. 모든 단계가 동시에 완벽히 맞아떨어지는 건 불가능하고, **최종적으로 맞아떨어지도록 설계**하는 것이었다.
 
-> **(갱신)** 이 장이 다루는 `POINT_EARN_REVOKE`(주문 확정 시 Kafka 적립을 사후 회수)는 이후 예정(PENDING)·확정(CONFIRM)·취소(CANCEL) 3단계 모델로 대체된 이전 버전이다(`CompensationService.java`의 `POINT_EARN_REVOKE` 케이스 주석 참고). 현재는 적립을 먼저 "예정"으로만 적재해두고 공구 성사 시 확정, 미달성 시 취소하므로, 여기서 설명한 "이미 적립된 걸 회수" 문제 자체가 발생하지 않는다. 다만 "동기 보상이 비동기 이벤트를 기다리지 않는다"는 원칙은 현재도 유지되지 않는다 — `OutboxDispatchListener`가 `AFTER_COMMIT`에서 Kafka 발행 ack를 최대 5초 동기 대기하기 때문이다.
+> **(갱신)** 이 장이 다루는 `POINT_EARN_REVOKE`(주문 확정 시 Kafka 적립을 사후 회수)는 이후 예정(PENDING)/확정(CONFIRM)/취소(CANCEL) 3단계 모델로 대체된 이전 버전이다(`CompensationService.java`의 `POINT_EARN_REVOKE` 케이스 주석 참고). 현재는 적립을 먼저 "예정"으로만 적재해두고 공구 성사 시 확정, 미달성 시 취소하므로, 여기서 설명한 "이미 적립된 걸 회수" 문제 자체가 발생하지 않는다. 다만 "동기 보상이 비동기 이벤트를 기다리지 않는다"는 원칙은 현재도 유지되지 않는다: `OutboxDispatchListener`가 `AFTER_COMMIT`에서 Kafka 발행 ack를 최대 5초 동기 대기하기 때문이다.
 
 ---
 
@@ -406,7 +406,7 @@ SAGA 보상이 point-service에 추가 REST 호출을 보내면서 DB 커넥션 
 
 ---
 
-## 8. 두 번째 문제 — 동시성 (Race Condition)
+## 8. 두 번째 문제: 동시성 (Race Condition)
 
 ### 의심의 시작
 
@@ -432,7 +432,7 @@ SAGA 테스트에서 동시 300명이 같은 시점에 결제를 쏟아붓는 �
 
 동시성 문제는 "여러 사람이 하나의 자원을 공유"할 때 대표적으로 발생한다. 공동구매에서 가장 명확한 예시는 재고다.
 
-#### k6 재고 동시성 테스트 — 재고 100개에 300명 동시 주문
+#### k6 재고 동시성 테스트: 재고 100개에 300명 동시 주문
 
 ```
 k6 run 1-stock-before.js
@@ -467,7 +467,7 @@ VU-3: stock=100 읽음 → 100-1=99 저장  ← 또 같은 100에서 뺌
 
 "재고 부족이면 거절" 로직이 있어도, **조회와 차감 사이에 잠금이 없으면 300명이 전부 `stock=100`을 읽고 전부 통과한다.** Read-Check-Write 패턴의 근본적인 문제였다.
 
-#### 해결 — MongoDB findAndModify
+#### 해결: MongoDB findAndModify
 
 재고는 포인트와 달리 "숫자 하나를 빼는" 단순 연산이다. 차감 + 이력을 트랜잭션으로 묶어야 하는 포인트와 달리, 재고는 MongoDB의 `findAndModify`로 해결할 수 있다.
 
@@ -563,7 +563,7 @@ k6 run 2-stock-after.js
 | 최종 재고 | 33개 (233건 유실) | 0개 (정확히 100건 차감) |
 | 원인 | Read-Check-Write 분리 | findAndModify 원자적 처리 |
 
-시나리오 1: Lost Update (재고) — 상세
+시나리오 1: Lost Update (재고): 상세
 ```
 인기 공구 상품, 재고 3개 남음. 5명이 동시에 결제 버튼을 누름.
 
@@ -581,7 +581,7 @@ k6 run 2-stock-after.js
      → 실제로는 0개여야 하는데 2개 남은 것처럼 보임
 ```
 
-시나리오 2: Overdraft (포인트 — 한 유저의 동시 요청)
+시나리오 2: Overdraft (포인트: 한 유저의 동시 요청)
 ```
 포인트도 마찬가지다. 한 유저가 장바구니에 3개를 담고 결제하면
 3건의 포인트 차감이 거의 동시에 서버에 도착한다.
@@ -599,10 +599,10 @@ k6 run 2-stock-after.js
 
 실제로 여러 커머스에서 "한정 수량 상품이 재고 이상으로 팔린" 사건이나 "쿠폰이 수만 장 복사된" 사건이 이 동시성 미처리에서 비롯된 것으로 알려져 있다.
 
-### 문제의 코드 — Read-Check-Write 패턴
+### 문제의 코드: Read-Check-Write 패턴
 
 ```java
-// PointService.usePoints() — 기존 코드
+// PointService.usePoints(): 기존 코드
 Point point = getPoint(userId);                           // ① 읽기
 if (point.getAvailablePoints() < amount) { throw ... }    // ② 검증
 point.setAvailablePoints(point.getAvailablePoints() - amount);  // ③ 메모리 차감
@@ -625,14 +625,14 @@ pointRepository.save(point);                               // ④ DB 저장
 MongoDB는 애초에 이런 용도로 만들어진 DB가 아니었다. 대규모 비정형 데이터와 유연한 스키마에 강점이 있는 DB이고, 매 연산마다 트랜잭션이 필수인 금전 도메인과는 맞지 않았다. 그래서 point-service와 payment-service를 MySQL로 마이그레이션했다.
 
 ```java
-// 최종 — MySQL @Transactional + SELECT FOR UPDATE
+// 최종: MySQL @Transactional + SELECT FOR UPDATE
 @Transactional
 public Point usePoints(String userId, int amount, String description) {
     Point point = pointRepository.findByUserIdForUpdate(userId)  // 행 잠금
         .orElseThrow(...);
     if (point.getAvailablePoints() < amount) throw ...;
     point.setAvailablePoints(point.getAvailablePoints() - amount);
-    pointHistoryRepository.save(history);  // 같은 트랜잭션 — 실패 시 전부 롤백
+    pointHistoryRepository.save(history);  // 같은 트랜잭션: 실패 시 전부 롤백
 }
 ```
 
@@ -640,7 +640,7 @@ public Point usePoints(String userId, int amount, String description) {
 
 이 과정에서 금융/결제 시스템이 왜 RDBMS를 쓰는지, 서비스 특성에 맞는 DB 선택이 왜 중요한지를 체감했다.
 
-### SAGA와 동시성 제어 — 둘 다 필요한 이유
+### SAGA와 동시성 제어: 둘 다 필요한 이유
 
 이 둘은 완전히 다른 문제를 해결한다.
 
@@ -740,7 +740,7 @@ SAGA는 이 문제를 "각 단계를 독립적으로 커밋하되, 실패 시 �
 
 ## 10. 실무에서는 어떻게 처리하는가
 
-### 네이버페이 / 카카오페이 — 결제 시스템
+### 네이버페이 / 카카오페이: 결제 시스템
 
 실제 PG사 결제 시스템에서는 SAGA보다 더 보수적인 접근을 쓴다.
 
@@ -748,13 +748,13 @@ SAGA는 이 문제를 "각 단계를 독립적으로 커밋하되, 실패 시 �
 2. 멱등성 보장: 같은 요청이 중복 들어와도 한 번만 처리 (idempotency key)
 3. 정산 배치: 실시간 정합성 대신, T+1 정산에서 불일치 보정
 
-### 배달의민족 / 쿠팡 — 주문 시스템
+### 배달의민족 / 쿠팡: 주문 시스템
 
 우아한형제들 기술블로그에 따르면.
 
 > "주문 → 결제 → 재고 차감 → 배달 요청 체인에서 SAGA Orchestration을 사용한다. 각 단계의 보상 트랜잭션을 정의하고, 오케스트레이터가 실패 시 역순으로 보상을 실행한다."
 
-### 토스 / 뱅크샐러드 — 금융 시스템
+### 토스 / 뱅크샐러드: 금융 시스템
 
 금융에서는 SAGA보다 이벤트 소싱(Event Sourcing)을 선호하는 경우가 많다.
 
@@ -811,7 +811,7 @@ SAGA도 마찬가지다. 이전 프로젝트(급여 정산 서비스)에서는 �
 
 그런데 MSA에서는 이게 안 통했다. payment-service가 point-service의 포인트를 차감하는 건 HTTP 호출이지 같은 DB 커넥션이 아니다. `@Transactional`은 하나의 DB 커넥션 안에서만 동작하기 때문에, 서비스가 다르면 트랜잭션 전파가 불가능하다. 포인트는 차감됐는데 결제 기록 저장에서 실패하면? 포인트만 날아간다. 롤백이 안 된다.
 
-"아, 이 구조에선 `@Transactional`로는 안 되는구나. 서비스 경계를 넘는 트랜잭션은 직접 보상해야 하는구나." — 이게 SAGA가 필요하다는 걸 체감한 순간이었다.
+"아, 이 구조에선 `@Transactional`로는 안 되는구나. 서비스 경계를 넘는 트랜잭션은 직접 보상해야 하는구나.": 이게 SAGA가 필요하다는 걸 체감한 순간이었다.
 
 그래서 보상 트랜잭션을 도입했다. 실제로 포인트가 날아가는 걸 부하 테스트 수치로 확인하고(22,998건 중 2,380건 유실), 보상 코드를 짜고, 다시 테스트해서 99.2%가 복구되는 걸 보기 전까지는 왜 필요한지 와닿지 않았다.
 
@@ -827,7 +827,7 @@ SAGA도 마찬가지다. 이전 프로젝트(급여 정산 서비스)에서는 �
 
 이 과정에서 깨달은 건, "기술에 문제를 맞추는 게 아니라, 문제에 기술을 맞춰야 한다"는 것이다. MongoDB가 나쁜 DB가 아니라, 금전 도메인에 맞지 않았을 뿐이다. 상품 카탈로그(카테고리별 스키마가 다른 유연한 구조)에는 MongoDB가 여전히 최적이다. NoSQL과 RDBMS는 경쟁이 아니라 용도가 다른 도구이고, 서비스 특성에 맞는 도구를 고르는 게 Polyglot Persistence의 핵심이었다.
 
-그리고 이게 결국 마이크로서비스의 진짜 이유와 맞닿아 있었다. 처음에 MSA를 선택한 건 "요즘 다 MSA로 하니까" 정도의 이유였는데, 직접 서비스를 나누고, DB를 나누고, 서비스마다 다른 DB를 쓰게 되면서 비로소 이해했다. MSA의 본질은 독립 배포나 확장성이 아니라 "각 서비스가 자기 도메인에 가장 적합한 기술을 독립적으로 선택할 수 있다"는 것이다. 상품은 MongoDB, 포인트는 MySQL, 검색은 Elasticsearch — 모놀리식이었다면 하나의 DB에 묶여서 이런 선택 자체가 불가능했다. 서비스를 나눴기 때문에 각각의 문제에 각각의 최적 도구를 붙일 수 있었고, 그 과정에서 겪은 분산 트랜잭션, 동시성 제어, 이벤트 기반 통신 같은 문제들이 전부 MSA의 대가이자 MSA여서 해결할 수 있었던 것들이었다.
+그리고 이게 결국 마이크로서비스의 진짜 이유와 맞닿아 있었다. 처음에 MSA를 선택한 건 "요즘 다 MSA로 하니까" 정도의 이유였는데, 직접 서비스를 나누고, DB를 나누고, 서비스마다 다른 DB를 쓰게 되면서 비로소 이해했다. MSA의 본질은 독립 배포나 확장성이 아니라 "각 서비스가 자기 도메인에 가장 적합한 기술을 독립적으로 선택할 수 있다"는 것이다. 상품은 MongoDB, 포인트는 MySQL, 검색은 Elasticsearch: 모놀리식이었다면 하나의 DB에 묶여서 이런 선택 자체가 불가능했다. 서비스를 나눴기 때문에 각각의 문제에 각각의 최적 도구를 붙일 수 있었고, 그 과정에서 겪은 분산 트랜잭션, 동시성 제어, 이벤트 기반 통신 같은 문제들이 전부 MSA의 대가이자 MSA여서 해결할 수 있었던 것들이었다.
 
 ---
 
@@ -859,15 +859,15 @@ user_id=?, version=? where id=? and version=?
 
 포인트 적립(`earnPoints`)은 결제 흐름과 별개로 Kafka 이벤트를 통해 비동기로 실행된다. 설계 시점에서는 다음과 같이 판단했다:
 
-1. **적립은 차감과 동시에 일어나지 않을 것이다** — 주문 → Kafka 발행 → 소비까지 시간차가 있으니, 결제(차감)가 끝난 후에 적립이 실행될 거라고 예상했다.
-2. **적립은 충돌이 드물 것이다** — 같은 사용자가 동시에 여러 건 주문하는 일은 드물고, 적립끼리 충돌할 일도 거의 없다.
-3. **비관적 락은 불필요한 대기를 만든다** — `SELECT FOR UPDATE`는 행을 잠그므로, 읽기 트래픽까지 대기시킬 수 있다. 적립은 단순 증가 연산이니 낙관적 락으로 충분하다고 봤다.
+1. **적립은 차감과 동시에 일어나지 않을 것이다**: 주문 → Kafka 발행 → 소비까지 시간차가 있으니, 결제(차감)가 끝난 후에 적립이 실행될 거라고 예상했다.
+2. **적립은 충돌이 드물 것이다**: 같은 사용자가 동시에 여러 건 주문하는 일은 드물고, 적립끼리 충돌할 일도 거의 없다.
+3. **비관적 락은 불필요한 대기를 만든다**: `SELECT FOR UPDATE`는 행을 잠그므로, 읽기 트래픽까지 대기시킬 수 있다. 적립은 단순 증가 연산이니 낙관적 락으로 충분하다고 봤다.
 
 그래서 차감(`usePoints`)은 잔액 검증이 필수라 비관적 락을, 적립(`earnPoints`)은 충돌이 드물다고 판단해 낙관적 락(`@Version` + 일반 SELECT)을 적용했다.
 
 **하지만 이 판단은 틀렸다.** Kafka 소비 지연은 밀리초 단위로 매우 짧고, 결제 API 처리 시간과 거의 겹쳤다. 특히 포인트 결제 방식(POINT, CARD_AND_POINT)에서는 `usePoints()`와 `earnPoints()`가 사실상 동시에 같은 행을 수정하게 된다.
 
-### 원인 — 같은 테이블에 두 가지 락 전략이 혼재
+### 원인: 같은 테이블에 두 가지 락 전략이 혼재
 
 | 메서드 | 호출 경로 | 락 전략 | 쿼리 |
 |--------|-----------|---------|------|
@@ -885,7 +885,7 @@ usePoints():   UPDATE SET version=29 → 성공
 earnPoints():  UPDATE WHERE version=28 → 0 rows → 실패
 ```
 
-### 해결 — earnPoints도 비관적 락으로 통일
+### 해결: earnPoints도 비관적 락으로 통일
 
 ```java
 // Before: 일반 조회 → 낙관적 락에 의존
@@ -909,7 +909,7 @@ public Point earnPoints(String userId, int amount, String description) {
 
 ```java
 @Lock(LockModeType.PESSIMISTIC_WRITE)
-@Query("SELECT p FROM Point p WHERE p.userId = :userId")
+@Query("SELECT p FROM Point p WHERE p.userId =:userId")
 Optional<Point> findByUserIdForUpdate(@Param("userId") String userId);
 ```
 
@@ -932,7 +932,7 @@ T4  earnPoints():  잠금 획득 → version=29 읽음 → UPDATE → version=30
 |------|------------|-------------|
 | 낙관적 락 (`@Version`) | 읽기 많고 충돌 드문 도메인 (프로필, 설정) | 금전, 재고 등 동시 수정 빈번한 도메인 |
 | 비관적 락 (`FOR UPDATE`) | 금전, 재고 등 정합성이 최우선인 도메인 | 읽기 트래픽 많은 도메인 (락 대기 병목) |
-| 혼용 | — | 같은 테이블에 섞으면 낙관적 락 쪽이 항상 실패 |
+| 혼용 | 없음 | 같은 테이블에 섞으면 낙관적 락 쪽이 항상 실패 |
 
 ### 결론
 
@@ -944,7 +944,7 @@ T4  earnPoints():  잠금 획득 → version=29 읽음 → UPDATE → version=30
 
 ---
 
-## 8. 멱등성 — 클라이언트 타임아웃과 서버 성공의 간극
+## 8. 멱등성: 클라이언트 타임아웃과 서버 성공의 간극
 
 ### 문제 상황
 
@@ -955,7 +955,7 @@ k6 부하 테스트에서 300명 동시 결제 55,389건을 돌렸을 때, SAGA 
 [ROLLBACK_MISSING] user=saga-user-252 before=988000 after=987900 lost=100P httpStatus=0 duration=3001ms
 ```
 
-`httpStatus=0`, `duration=3001ms` — 전부 타임아웃이다. k6가 3초 안에 응답을 못 받아서 "실패"로 판단했는데, 서버에서는 이미 포인트를 차감하고 결제를 완료한 상태였다.
+`httpStatus=0`, `duration=3001ms`: 전부 타임아웃이다. k6가 3초 안에 응답을 못 받아서 "실패"로 판단했는데, 서버에서는 이미 포인트를 차감하고 결제를 완료한 상태였다.
 
 ```
 시간순:
@@ -974,7 +974,7 @@ SAGA 보상 트랜잭션은 **서버에서 실패한 경우** 이전 단계를 �
 
 문제의 본질은 네트워크의 불확실성이다. 요청은 전달됐지만 응답이 돌아오지 않았을 때, 클라이언트는 "성공인지 실패인지" 알 수 없다. 이걸 분산 시스템에서는 **"두 장군 문제(Two Generals Problem)"** 라고 한다.
 
-### 해결 — 멱등성 키(Idempotency Key)
+### 해결: 멱등성 키(Idempotency Key)
 
 같은 `orderId`로 다시 요청해도 결제가 중복 처리되지 않도록 보장한다.
 
@@ -1021,9 +1021,9 @@ POST /payment (orderId=abc) → 타임아웃
 
 토스, 카카오페이, 네이버페이 등 실제 결제 시스템은 전부 멱등성 키 기반이다. 이유는 단순하다:
 
-1. **네트워크는 본질적으로 불안정하다** — 서버가 완벽해도 응답이 중간에 끊길 수 있다
-2. **클라이언트는 재시도할 수밖에 없다** — 타임아웃 시 재시도하지 않으면 사용자가 답이 없다
-3. **재시도 시 중복 결제가 나면 안 된다** — 멱등성 키가 없으면 같은 결제가 2번 처리된다
+1. **네트워크는 본질적으로 불안정하다**: 서버가 완벽해도 응답이 중간에 끊길 수 있다
+2. **클라이언트는 재시도할 수밖에 없다**: 타임아웃 시 재시도하지 않으면 사용자가 답이 없다
+3. **재시도 시 중복 결제가 나면 안 된다**: 멱등성 키가 없으면 같은 결제가 2번 처리된다
 
 SAGA가 "서버 내부 실패"를 해결한다면, 멱등성은 "클라이언트-서버 사이의 불확실성"을 해결한다. 둘은 다른 계층의 문제이고, 결제 시스템에서는 둘 다 필요하다.
 
@@ -1032,7 +1032,7 @@ SAGA가 "서버 내부 실패"를 해결한다면, 멱등성은 "클라이언트
 | 서버 내부 | 결제 중 일부 단계 실패 → 이전 단계 유실 | SAGA 보상 트랜잭션 |
 | 클라이언트-서버 | 응답 유실 → 성공/실패 불명 | 멱등성 키 + 상태 조회 API |
 | 보상 실패 | SAGA 보상마저 실패 | CompensationOutbox 재시도 |
-| 보상 재시도 | 보상은 성공했는데 응답만 유실 → 이중 복구 | 보상 멱등성 키 (포인트 복구 `{orderId}:{attemptId}:{타입}`, 재고 복구·적립 회수 `{orderId}:{타입}`) |
+| 보상 재시도 | 보상은 성공했는데 응답만 유실 → 이중 복구 | 보상 멱등성 키 (포인트 복구 `{orderId}:{attemptId}:{타입}`, 재고 복구/적립 회수 `{orderId}:{타입}`) |
 
 ### Outbox 스케줄러가 한 번도 돌지 않고 있었다
 
@@ -1043,7 +1043,7 @@ SAGA가 "서버 내부 실패"를 해결한다면, 멱등성은 "클라이언트
 public void retryFailedCompensations() { ... }
 ```
 
-코드는 있는데 `@SpringBootApplication`에 **`@EnableScheduling`이 없었다.** Spring은 `@Scheduled`가 붙은 메서드를 스캔조차 하지 않으므로, 이 메서드는 배포 이후 한 번도 호출된 적이 없다. 예외도 로그도 남지 않는다 — 아무 일도 일어나지 않을 뿐이다.
+코드는 있는데 `@SpringBootApplication`에 **`@EnableScheduling`이 없었다.** Spring은 `@Scheduled`가 붙은 메서드를 스캔조차 하지 않으므로, 이 메서드는 배포 이후 한 번도 호출된 적이 없다. 예외도 로그도 남지 않는다: 아무 일도 일어나지 않을 뿐이다.
 
 "Outbox가 트래픽이 줄어든 후 재시도해서 최종 유실 0건"이라는 설명이 코드상으로는 성립하지 않았던 셈이다. 어노테이션 한 줄을 추가하자 밀려 있던 행을 즉시 집어갔다.
 
@@ -1053,7 +1053,7 @@ public void retryFailedCompensations() { ... }
 [OUTBOX] 보상 재시도 성공: type=STOCK_RESTORE, retryCount=0
 ```
 
-배운 것은, **동작하지 않아도 조용한 기능은 반드시 실패를 직접 만들어서 확인해야 한다**는 것이다. 스케줄러·리트라이·폴백처럼 평상시에 호출되지 않는 경로는 테스트가 통과해도 살아 있다는 증거가 되지 않는다. 이후로는 보상 대상 서비스를 직접 내려서 Outbox 적재 → 복구 → 재시도 성공까지 눈으로 확인하는 절차를 테스트에 넣었다.
+배운 것은, **동작하지 않아도 조용한 기능은 반드시 실패를 직접 만들어서 확인해야 한다**는 것이다. 스케줄러/리트라이/폴백처럼 평상시에 호출되지 않는 경로는 테스트가 통과해도 살아 있다는 증거가 되지 않는다. 이후로는 보상 대상 서비스를 직접 내려서 Outbox 적재 → 복구 → 재시도 성공까지 눈으로 확인하는 절차를 테스트에 넣었다.
 
 ### 보상 재시도의 멱등성
 
@@ -1064,7 +1064,7 @@ public void retryFailedCompensations() { ... }
 그래서 즉시 보상과 Outbox 재시도가 **같은 키**를 쓰게 했다.
 
 ```java
-// CompensationService — 즉시 보상과 재시도가 공유하는 키
+// CompensationService: 즉시 보상과 재시도가 공유하는 키
 public static String orderScopedKey(String orderId, String type) {
     return orderId + ":" + type;                    // 재고 복구 / 적립 회수
 }
@@ -1073,7 +1073,7 @@ public static String attemptScopedKey(String orderId, String attemptId, String t
 }
 ```
 
-#### 키의 범위 — 주문 단위인가, 시도 단위인가
+#### 키의 범위: 주문 단위인가, 시도 단위인가
 
 처음에는 전부 `orderId + 타입`으로 잡았다. 테스트에서 바로 깨졌다.
 
@@ -1096,19 +1096,19 @@ public static String attemptScopedKey(String orderId, String attemptId, String t
 
 **적립 회수도 처음에는 시도 단위로 잘못 잡았다.** 포인트 복구를 시도 단위로 옮기면서 같은 "포인트 보상"이라고 묶어 함께 옮겼는데, 되돌릴 대상이 생기는 횟수가 다르다. 차감은 결제를 시도할 때마다 생기지만, 적립은 주문이 확정될 때 Kafka로 한 번만 들어온다. 시도 단위로 두면 같은 주문을 실패시킬 때마다 적립분 100P가 다시 회수된다. 실제로 같은 주문을 3회 실패시키면 잔액이 9,900 → 9,800 → 9,700으로 시도마다 100P씩 줄었고, 한때 이 값을 "시도마다 복구된 정상 결과"로 적어두기도 했다. 기준을 문장으로 세워놓고도 타입별로 따져보지 않고 묶어서 적용한 실수다.
 
-수정 후(적립 회수를 주문 단위로) 같은 주문을 장애 주입 100%로 3회 실패시킨 결과 — 적립까지 들어온 잔액 10,100에서 **10,000 → 10,000 → 10,000**. 포인트 복구는 시도마다 다른 키(`{orderId}:85db38f0:POINT_RESTORE` 등 3건)로 매번 적용되고, 적립 회수(`{orderId}:POINT_EARN_REVOKE`)는 1차 시도에서 한 번만 적용됐다. 재고는 51에서 고정.
+수정 후(적립 회수를 주문 단위로) 같은 주문을 장애 주입 100%로 3회 실패시킨 결과: 적립까지 들어온 잔액 10,100에서 **10,000 → 10,000 → 10,000**. 포인트 복구는 시도마다 다른 키(`{orderId}:85db38f0:POINT_RESTORE` 등 3건)로 매번 적용되고, 적립 회수(`{orderId}:POINT_EARN_REVOKE`)는 1차 시도에서 한 번만 적용됐다. 재고는 51에서 고정.
 
-`attemptId`는 `createPayment` 진입 시 한 번 생성하고, 즉시 보상과 Outbox 행이 **그 키를 그대로 공유**한다. 그래서 Outbox 행에는 키 컬럼(`compensation_key`)이 따로 있다 — 재시도 시점에 키를 다시 만들면 시도 단위 키가 깨진다.
+`attemptId`는 `createPayment` 진입 시 한 번 생성하고, 즉시 보상과 Outbox 행이 **그 키를 그대로 공유**한다. 그래서 Outbox 행에는 키 컬럼(`compensation_key`)이 따로 있다: 재시도 시점에 키를 다시 만들면 시도 단위 키가 깨진다.
 
 ```java
-// PointService — 행 잠금을 먼저 잡고 키를 검사한다
+// PointService: 행 잠금을 먼저 잡고 키를 검사한다
 Point point = pointRepository.findByUserIdForUpdate(userId).orElseThrow(...);
 if (isAlreadyApplied(idempotencyKey)) {
     return point;      // 잔액을 건드리지 않고 현재 잔액 반환
 }
 ```
 
-키 검사를 `SELECT FOR UPDATE` **뒤에** 두는 게 핵심이다. 같은 키의 중복 요청은 같은 `userId` 행을 두고 직렬화되므로, 잠금을 얻은 시점에는 앞선 요청이 남긴 이력이 이미 커밋돼 있다. `point_history.idempotency_key`의 유니크 제약이 최후 방어선이다 — 검사를 빠져나가더라도 INSERT가 실패하면서 복구까지 함께 롤백된다.
+키 검사를 `SELECT FOR UPDATE` **뒤에** 두는 게 핵심이다. 같은 키의 중복 요청은 같은 `userId` 행을 두고 직렬화되므로, 잠금을 얻은 시점에는 앞선 요청이 남긴 이력이 이미 커밋돼 있다. `point_history.idempotency_key`의 유니크 제약이 최후 방어선이다: 검사를 빠져나가더라도 INSERT가 실패하면서 복구까지 함께 롤백된다.
 
 재고 복구도 같은 키를 문서의 `restoredKeys`에 남기고, `findAndModify` 조건(`restoredKeys ne key`)으로 이미 적용된 요청을 걸러낸다.
 
@@ -1118,13 +1118,13 @@ if (isAlreadyApplied(idempotencyKey)) {
 
 ---
 
-## 13. 정산 배치 동시 실행 — HikariCP 커넥션 풀 고갈
+## 13. 정산 배치 동시 실행: HikariCP 커넥션 풀 고갈
 
 ### 왜 이 장이 필요한가
 
-`compensation-settlement` 리팩토링(공구 마감 판정 배치, 적립 예정·확정·취소 3단계, 결제 상태 전이의 Outbox 연결)은 전부 이 branch에서 새로 들어왔는데, 실제 동시 요청 부하 검증이 한 번도 없었다. "분산 락 없이 여러 인스턴스가 같은 cron tick에 배치를 돌리면 어떻게 되는가"라는 질문에 답이 없었다는 뜻이다. k6 스크립트 세 개(`load-test/8,9,10-settlement-*.js`)로 직접 재현했다.
+`compensation-settlement` 리팩토링(공구 마감 판정 배치, 적립 예정/확정/취소 3단계, 결제 상태 전이의 Outbox 연결)은 전부 이 branch에서 새로 들어왔는데, 실제 동시 요청 부하 검증이 한 번도 없었다. "분산 락 없이 여러 인스턴스가 같은 cron tick에 배치를 돌리면 어떻게 되는가"라는 질문에 답이 없었다는 뜻이다. k6 스크립트 세 개(`load-test/8,9,10-settlement-*.js`)로 직접 재현했다.
 
-### 발견 — 멀티 인스턴스 경쟁 시 커넥션 풀 고갈
+### 발견: 멀티 인스턴스 경쟁 시 커넥션 풀 고갈
 
 `load-test/8-settlement-concurrent-instances.js`: 분산 락 없는 payment-service 10대가 같은 cron tick에 깨어났다고 가정하고, 10개 VU가 동시에 `POST /payment/settlement/run`을 호출했다 (환불 대상 결제 80건).
 
@@ -1134,15 +1134,15 @@ HikariPool-1 - Connection is not available, request timed out after 30000ms
 → 영향 범위: settlement 요청뿐 아니라 @Scheduled 아웃박스 재시도 스레드(scheduling-1)까지
 ```
 
-**원인**: `OutboxDispatchListener.dispatchAfterCommit()`은 `@TransactionalEventListener(phase = AFTER_COMMIT)`이다. Spring은 이 콜백을 트랜잭션 커밋 직후, 그러나 JDBC 커넥션을 풀에 반환(`cleanupAfterCompletion`)하기 **이전**에 실행한다. 그런데 이 리스너의 for 루프(`CompensationService.dispatch`)는 point/product-service로의 REST 호출과 `PointEarnEventPublisher.publish()`(`kafkaTemplate.send(...).get(5, SECONDS)` — 브로커 ack까지 최대 5초 블로킹)를 **같은 스레드에서 순차·동기**로 실행한다. 즉 `refund()` 트랜잭션 하나가 커밋된 뒤에도, 그 커넥션은 이 블로킹 호출들이 끝날 때까지 계속 점유된다. 10개 인스턴스가 동시에 이 경로를 타자 기본 풀 크기(10)를 넘겨 전면 고갈로 이어졌다.
+**원인**: `OutboxDispatchListener.dispatchAfterCommit()`은 `@TransactionalEventListener(phase = AFTER_COMMIT)`이다. Spring은 이 콜백을 트랜잭션 커밋 직후, 그러나 JDBC 커넥션을 풀에 반환(`cleanupAfterCompletion`)하기 **이전**에 실행한다. 그런데 이 리스너의 for 루프(`CompensationService.dispatch`)는 point/product-service로의 REST 호출과 `PointEarnEventPublisher.publish()`(`kafkaTemplate.send(...).get(5, SECONDS)`: 브로커 ack까지 최대 5초 블로킹)를 **같은 스레드에서 순차/동기**로 실행한다. 즉 `refund()` 트랜잭션 하나가 커밋된 뒤에도, 그 커넥션은 이 블로킹 호출들이 끝날 때까지 계속 점유된다. 10개 인스턴스가 동시에 이 경로를 타자 기본 풀 크기(10)를 넘겨 전면 고갈로 이어졌다.
 
 ```java
-// CompensationService.dispatch()가 이미 의도를 주석으로 남겨뒀다 — 지켜지지 않은 의도
+// CompensationService.dispatch()가 이미 의도를 주석으로 남겨뒀다: 지켜지지 않은 의도
 // "원격 호출은 트랜잭션 밖에서 하고(대기 중 커넥션 점유 방지), 상태만 새 트랜잭션으로 기록한다."
 ```
 `retryFailedCompensations()`(30초 스케줄러) 경로는 이 의도대로 트랜잭션 밖에서 호출되지만, `dispatchAfterCommit()` 경로는 AFTER_COMMIT이 커넥션 반환보다 먼저 실행된다는 Spring의 동작 때문에 같은 의도가 깨진다.
 
-### 대조 — "건수"가 아니라 "동시 인스턴스 경쟁"이 원인
+### 대조: "건수"가 아니라 "동시 인스턴스 경쟁"이 원인
 
 `load-test/9-settlement-bulk-refund.js`: 단일 인스턴스(1 VU)가 환불 대상 500건을 순차 처리.
 
@@ -1151,11 +1151,11 @@ settlement/run 응답: duration=19219ms judged=1 refunded=500
 → 환불 1건당 평균 38.4ms, HikariPool 에러 0건, 포인트 미복구 0건
 ```
 
-500건을 한 스레드가 순차로 처리하는 건 전혀 문제가 없었다 — 느릴 뿐, 커넥션 하나만 오래 쥐고 있을 뿐이다. 8번 스크립트의 장애는 처리 건수가 아니라 **같은 작업을 여러 스레드가 동시에 경쟁**할 때만 터진다.
+500건을 한 스레드가 순차로 처리하는 건 전혀 문제가 없었다: 느릴 뿐, 커넥션 하나만 오래 쥐고 있을 뿐이다. 8번 스크립트의 장애는 처리 건수가 아니라 **같은 작업을 여러 스레드가 동시에 경쟁**할 때만 터진다.
 
-### 대조 — 실시간 결제 vs 배치 타이밍 경쟁은 설계 의도대로 동작
+### 대조: 실시간 결제 vs 배치 타이밍 경쟁은 설계 의도대로 동작
 
-`load-test/10-settlement-live-checkout-race.js`: 마감 이후에도 계속 들어오는 결제(5 VU)와 1초 주기로 반복 실행되는 배치를 동시에 돌렸다. 생성된 결제 270건 전부 최종적으로 REFUNDED — COMPLETED로 남은 결제 0건. `runOnce()`가 판정 이후에도 매 회차 남은 COMPLETED 결제를 다시 긁어 처리하도록 설계한 의도가 실제로 지켜졌다.
+`load-test/10-settlement-live-checkout-race.js`: 마감 이후에도 계속 들어오는 결제(5 VU)와 1초 주기로 반복 실행되는 배치를 동시에 돌렸다. 생성된 결제 270건 전부 최종적으로 REFUNDED: COMPLETED로 남은 결제 0건. `runOnce()`가 판정 이후에도 매 회차 남은 COMPLETED 결제를 다시 긁어 처리하도록 설계한 의도가 실제로 지켜졌다.
 
 ### 데이터 정합성은 장애 중에도 깨지지 않았다
 
@@ -1164,25 +1164,25 @@ settlement/run 응답: duration=19219ms judged=1 refunded=500
 | 항목 | 결과 |
 |---|---|
 | 결제 상태 | REFUNDED 80/80 (이중 환불 0) |
-| `group_buy_settlement` | 1건, FAILED (중복 판정 0 — `uk_settlement_product` 정상 동작) |
-| Outbox 보상 처리 | 80/80 전부 COMPLETED (실패·누락 0) |
-| 포인트 잔액 (80명) | 전원 정확히 10,000 (과복구·미복구 0) |
+| `group_buy_settlement` | 1건, FAILED (중복 판정 0: `uk_settlement_product` 정상 동작) |
+| Outbox 보상 처리 | 80/80 전부 COMPLETED (실패/누락 0) |
+| 포인트 잔액 (80명) | 전원 정확히 10,000 (과복구/미복구 0) |
 
-unique 제약(판정 중복 방지) + CAS(`transitionStatus`, 상태 중복 전이 방지) + payment 단위 멱등키(보상 중복 적용 방지) — 이 세 안전장치는 극단적인 커넥션 풀 고갈 상황에서도 전부 제 역할을 했다. **문제는 정합성이 아니라 가용성**이다. 커넥션 점유가 settlement 요청뿐 아니라 무관한 엔드포인트와 스케줄러까지 전파시키는 장애 반경이 핵심 리스크다.
+unique 제약(판정 중복 방지) + CAS(`transitionStatus`, 상태 중복 전이 방지) + payment 단위 멱등키(보상 중복 적용 방지): 이 세 안전장치는 극단적인 커넥션 풀 고갈 상황에서도 전부 제 역할을 했다. **문제는 정합성이 아니라 가용성**이다. 커넥션 점유가 settlement 요청뿐 아니라 무관한 엔드포인트와 스케줄러까지 전파시키는 장애 반경이 핵심 리스크다.
 
 ### 개선 방향 (아직 미적용)
 
 1. **커넥션 점유 구간부터 분리**: `dispatchAfterCommit()`에 `@Async`를 적용해 커밋 스레드/커넥션이 즉시 반환되도록 한다. (이것만으로는 디스패치 자체가 여전히 순차다.)
 2. **그 다음에야 병렬화**: `runOnce()`의 환불 for문을 병렬화하는 건 1번을 먼저 하지 않으면 오히려 동시 트랜잭션 수만 늘려 풀 고갈을 앞당긴다.
-3. 멱등키가 타입별·결제별로 독립적이라, 병렬화 자체는 안전할 것으로 보인다 — 다만 point-service 쪽 같은 유저 포인트 행에 대한 락 경합(지연이지 오류는 아님)은 감안해야 한다.
+3. 멱등키가 타입별/결제별로 독립적이라, 병렬화 자체는 안전할 것으로 보인다: 다만 point-service 쪽 같은 유저 포인트 행에 대한 락 경합(지연이지 오류는 아님)은 감안해야 한다.
 
 ---
 
 ## 부록: 참고 자료
 
-- Chris Richardson, *Microservices Patterns* — Chapter 4: Managing transactions with sagas
-- 우아한형제들 기술블로그 — "회원시스템 이벤트기반 아키텍처 구축하기"
-- 토스 기술블로그 — "Transaction Outbox Pattern 적용기"
-- Martin Fowler — "Microservices Trade-Offs"
-- Martin Fowler — "Microservices Testing: Saga Pattern"
-- 카카오페이 기술블로그 — "결제 시스템의 멱등성"
+- Chris Richardson, *Microservices Patterns*: Chapter 4: Managing transactions with sagas
+- 우아한형제들 기술블로그: "회원시스템 이벤트기반 아키텍처 구축하기"
+- 토스 기술블로그: "Transaction Outbox Pattern 적용기"
+- Martin Fowler: "Microservices Trade-Offs"
+- Martin Fowler: "Microservices Testing: Saga Pattern"
+- 카카오페이 기술블로그: "결제 시스템의 멱등성"

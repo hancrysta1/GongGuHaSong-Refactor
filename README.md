@@ -1,7 +1,7 @@
-# 공구하송 — MSA 공동구매 플랫폼
+# 공구하송: MSA 공동구매 플랫폼
 
 > 개인사업자 중심으로 파편화된 공동구매를 하나의 플랫폼에서 실시간으로 참여할 수 있는 서비스<br>
-> 6개 서비스 · 3종 DB · Kafka 이벤트 기반 · SAGA 보상 트랜잭션 · Redis 분산 락 · k6 부하 테스트 정량 검증<br>
+> 6개 서비스 / 3종 DB / Kafka 이벤트 기반 / SAGA 보상 트랜잭션 / Redis 분산 락 / k6 부하 테스트 정량 검증<br>
 > AI 코딩 도구(Claude Code)로 반복 작업을 줄이고, 설계와 검증에 집중했다.
 <br>
 
@@ -44,9 +44,9 @@ GongGuHaSong/
 │   └── domain: Sell, Survey, Like
 ├── order-service/          # 주문 처리 (MongoDB + Kafka)
 │   └── domain: Registration
-├── payment-service/        # 결제 — SAGA Orchestrator (MySQL)
+├── payment-service/        # 결제: SAGA Orchestrator (MySQL)
 │   └── domain: Payment, Card, CompensationOutbox
-├── point-service/          # 포인트 — SELECT FOR UPDATE + Redis 분산 락 (MySQL + Redis)
+├── point-service/          # 포인트: SELECT FOR UPDATE + Redis 분산 락 (MySQL + Redis)
 │   └── domain: Point, PointHistory
 ├── search-service/         # 검색 + 실시간 랭킹 (ES + MongoDB)
 │   └── domain: SearchDocument(ES), SearchLog, OrderRecord
@@ -63,7 +63,7 @@ GongGuHaSong/
 >
 > 서비스 간 FK 없이 userId, orderId로 논리적 참조. 통신은 Feign/Kafka만 사용.
 >
-> `──→` 같은 DB 내 참조 (JPA)  ·  `···→` 서비스 간 논리적 참조 (FK 없음)
+> `──→` 같은 DB 내 참조 (JPA)  /  `...→` 서비스 간 논리적 참조 (FK 없음)
 
 ### MySQL
 <img width="800" height="530" alt="image" src="https://github.com/user-attachments/assets/a8dda6bc-dd74-4e58-966b-23e009687227" />
@@ -77,7 +77,7 @@ GongGuHaSong/
 
 <br>
 
-## 주문·결제 흐름
+## 주문/결제 흐름
 ### 주문 → Kafka 팬아웃
 
 > 1건 주문이 3개 서비스에 동시 전달되는 이벤트 드리븐 구조
@@ -92,8 +92,8 @@ GongGuHaSong/
 | 단계 | 흐름 | 방식 | 이유 |
 |------|------|------|------|
 | 재고 차감 | Order → Product | Feign 동기 | 재고 부족 시 즉시 거절 |
-| 후속 처리 | Order → Kafka → Search, Product | 비동기 팬아웃 | 랭킹·캐시 = 도메인 다름 (포인트 적립은 더 이상 이 경로가 아니다 — 아래 참고) |
-| 결제 | 클라이언트 → Payment (SAGA) | REST 동기 | 포인트 차감·카드 결제·보상까지 오케스트레이터가 순서 제어 |
+| 후속 처리 | Order → Kafka → Search, Product | 비동기 팬아웃 | 랭킹/캐시 = 도메인 다름 (포인트 적립은 더 이상 이 경로가 아니다: 아래 참고) |
+| 결제 | 클라이언트 → Payment (SAGA) | REST 동기 | 포인트 차감/카드 결제/보상까지 오케스트레이터가 순서 제어 |
 
 
 
@@ -101,7 +101,7 @@ GongGuHaSong/
 <br>
 <br>
 
-### 결제 — SAGA Orchestration
+### 결제: SAGA Orchestration
 <br>
 <img width="800" alt="image" src="docs/images/payment-saga.svg" />
 
@@ -111,57 +111,57 @@ GongGuHaSong/
 
 | | 성공 흐름 | 결제 생성 직후 실패 시 보상 |
 |---|---|---|
-| STEP 1 | HMAC 위변조 검증 | — |
+| STEP 1 | HMAC 위변조 검증 | 없음 |
 | STEP 2 | 포인트 차감 (동기) + 카드 결제 | 포인트 복구, 카드 환불 |
 | STEP 3 | 결제 기록 MySQL 저장 | 재고 복구 |
-| 같은 트랜잭션 | Outbox 적재: `POINT_EARN_PENDING` (적립 "예정"만) | — (예정 적립은 이 트랜잭션에서만 생기므로 되돌릴 적립 자체가 없음) |
-| 보상 실패 시 | — | CompensationOutbox 저장 → 30초 폴링 재시도 (최대 5회) |
+| 같은 트랜잭션 | Outbox 적재: `POINT_EARN_PENDING` (적립 "예정"만) | 되돌릴 적립 자체가 없음 (예정 적립은 이 트랜잭션에서만 생김) |
+| 보상 실패 시 | 없음 | CompensationOutbox 저장 → 30초 폴링 재시도 (최대 5회) |
 
-> **(갱신)** 적립은 예정(PENDING)·확정(CONFIRM)·취소(CANCEL) 3단계로 분리됐고, 트리거도 order-service의 주문 확정이 아니라 payment-service의 결제 완료·정산이다. 발행은 `OutboxDispatchListener`가 커밋 직후(`AFTER_COMMIT`) 같은 스레드에서 수행하며, Kafka 발행 자체도 브로커 ack까지 블로킹 대기(`PointEarnEventPublisher`, 최대 5초)한다 — "Kafka라서 비동기·응답 시간 무관"은 현재 구현과 다르다. 확정/취소가 어떻게 일어나는지는 바로 아래 "정산 배치" 참고.
+> **(갱신)** 적립은 예정(PENDING)/확정(CONFIRM)/취소(CANCEL) 3단계로 분리됐고, 트리거도 order-service의 주문 확정이 아니라 payment-service의 결제 완료/정산이다. 발행은 `OutboxDispatchListener`가 커밋 직후(`AFTER_COMMIT`) 같은 스레드에서 수행하며, Kafka 발행 자체도 브로커 ack까지 블로킹 대기(`PointEarnEventPublisher`, 최대 5초)한다: "Kafka라서 비동기/응답 시간 무관"은 현재 구현과 다르다. 확정/취소가 어떻게 일어나는지는 바로 아래 "정산 배치" 참고.
 
 <br>
 <br>
 
-### 정산 배치 — 공구 마감 판정과 적립 확정/취소
+### 정산 배치: 공구 마감 판정과 적립 확정/취소
 <br>
 <img width="900" alt="image" src="docs/images/settlement-batch.svg" />
 
 <br>
 
-5분마다 마감된 공구를 성사/미달성으로 판정해, 그 공구의 결제를 확정(`SETTLED`) 또는 환불(`REFUNDED`)로 정리한다. 분산 락은 없다 — 대신 아래 세 장치로 동시 인스턴스 경쟁을 막는다.
+5분마다 마감된 공구를 성사/미달성으로 판정해, 그 공구의 결제를 확정(`SETTLED`) 또는 환불(`REFUNDED`)로 정리한다. 분산 락은 없다: 대신 아래 세 장치로 동시 인스턴스 경쟁을 막는다.
 
 | 안전장치 | 막는 것 |
 |---|---|
 | unique 제약 (`group_buy_settlement.product_id`) | 공구 하나를 여러 인스턴스가 중복 판정 |
-| CAS (`transitionStatus`) | 같은 결제를 성사·환불 양쪽이 동시 처리 |
+| CAS (`transitionStatus`) | 같은 결제를 성사/환불 양쪽이 동시 처리 |
 | payment 단위 멱등키 | Outbox 재시도로 보상이 중복 적용 |
 
 k6(`load-test/8,9,10-*.js`)로 실제 동시 실행을 재현해 검증했다.
 
-**검증 중 발견한 것 — HikariCP 풀 고갈**
+**검증 중 발견한 것: HikariCP 풀 고갈**
 
 환불 1건마다 Outbox 보상(최대 3건)이 `AFTER_COMMIT`에서 동기 블로킹으로 나가는데, 이 시점엔 아직 DB 커넥션이 반환되기 전이다.
 
 | 상황 | 결과 |
 |---|---|
-| 10개 인스턴스 동시 실행 | HikariCP 풀 고갈 — 7분 41초간 서비스 전체 영향 |
+| 10개 인스턴스 동시 실행 | HikariCP 풀 고갈: 7분 41초간 서비스 전체 영향 |
 | 단일 인스턴스, 500건 순차 처리 | 19.2초, 문제없음 |
 
-원인은 "건수"가 아니라 "동시 인스턴스 경쟁"이다. 데이터 정합성(이중 환불·포인트 과복구)은 끝까지 깨지지 않았다 — 상세는 [`docs/PAYMENT_TROUBLESHOOTING.md`](docs/PAYMENT_TROUBLESHOOTING.md) 참고.
+원인은 "건수"가 아니라 "동시 인스턴스 경쟁"이다. 데이터 정합성(이중 환불/포인트 과복구)은 끝까지 깨지지 않았다: 상세는 [`docs/PAYMENT_TROUBLESHOOTING.md`](docs/PAYMENT_TROUBLESHOOTING.md) 참고.
 
 <br>
 <br>
 
 ## 실시간 검색 랭킹
 
-> ES + Nori 한국어 형태소 분석 · 이벤트 드리븐 즉시 갱신 + 60초 폴링 폴백
+> ES + Nori 한국어 형태소 분석 / 이벤트 드리븐 즉시 갱신 + 60초 폴링 폴백
 
 | 항목 | 내용 |
 |------|------|
 | 점수 산정 | 검색횟수 x 0.4 + 주문량 x 0.6 (최근 1시간) |
 | 갱신 방식 | 주문 시 Kafka → 즉시 재계산, 검색 시 직접 재계산 |
 | 전달 | Redis 캐시 + WebSocket push |
-| 자동완성 | `/suggest` — ES 조회만, 로그 미저장 (랭킹 오염 방지) |
+| 자동완성 | `/suggest`: ES 조회만, 로그 미저장 (랭킹 오염 방지) |
 
 <br>
 <br>
@@ -169,7 +169,7 @@ k6(`load-test/8,9,10-*.js`)로 실제 동시 실행을 재현해 검증했다.
 # 레거시 → 리팩토링
 
 ## 원본 (2022, 4인 팀)
-- 깃허브 링크 : https://github.com/GongGuHaSong/GongGuHaSong
+- 깃허브 링크: https://github.com/GongGuHaSong/GongGuHaSong
 - 교내 공구 참여 사이트. 참여 요청, 쪽지, 찜, 회원가입 기능
 - MongoDB 단일 DB, 모놀리식 구조, 결제/재고/검색 없음
 
@@ -246,9 +246,9 @@ k6(`load-test/8,9,10-*.js`)로 실제 동시 실행을 재현해 검증했다.
 |---|---|---|
 | Backend | ![Spring Boot](https://img.shields.io/badge/Spring_Boot-2.7-6DB33F?logo=springboot&logoColor=white) ![Java](https://img.shields.io/badge/Java-11-007396?logo=openjdk&logoColor=white) | ![Spring Boot](https://img.shields.io/badge/Spring_Boot-2.7-6DB33F?logo=springboot&logoColor=white) ![Java](https://img.shields.io/badge/Java-11-007396?logo=openjdk&logoColor=white) ![OpenFeign](https://img.shields.io/badge/OpenFeign-HTTP_Client-6DB33F?logo=spring&logoColor=white) |
 | Database | ![MongoDB](https://img.shields.io/badge/MongoDB-5.0-47A248?logo=mongodb&logoColor=white) | ![MongoDB](https://img.shields.io/badge/MongoDB-5.0-47A248?logo=mongodb&logoColor=white) ![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white) ![Elasticsearch](https://img.shields.io/badge/Elasticsearch-7.17_(Nori)-005571?logo=elasticsearch&logoColor=white) ![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white) |
-| Infra | — | ![Docker](https://img.shields.io/badge/Docker_Compose-Container-2496ED?logo=docker&logoColor=white) ![Kafka](https://img.shields.io/badge/Apache_Kafka-Event_Driven-231F20?logo=apachekafka&logoColor=white) |
+| Infra | 없음 | ![Docker](https://img.shields.io/badge/Docker_Compose-Container-2496ED?logo=docker&logoColor=white) ![Kafka](https://img.shields.io/badge/Apache_Kafka-Event_Driven-231F20?logo=apachekafka&logoColor=white) |
 | Frontend | ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black) | ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black) |
-| Test | — | ![k6](https://img.shields.io/badge/k6-Load_Test-7D64FF?logo=k6&logoColor=white) |
+| Test | 없음 | ![k6](https://img.shields.io/badge/k6-Load_Test-7D64FF?logo=k6&logoColor=white) |
 
 <br>
 <br>
@@ -393,14 +393,14 @@ k6 테스트 스크립트에서 매 요청마다 10P씩 차감하도록 설계�
 ```
   300 VU × 5분, 총 213,185건 (709 TPS)
   마이너스 잔액:  0건
-  성공률:        50.43% (잔액 부족으로 정상 거절된 차감 요청 포함 — 적립/차감 반반 설계)
+  성공률:        50.43% (잔액 부족으로 정상 거절된 차감 요청 포함: 적립/차감 반반 설계)
   p95 지연:      469ms
   max 지연:      2.26s
   총 HTTP 요청:  426,520건 (1,418 req/s)
 ```
 
 => 정합성은 완벽. 성공률 50%는 적립/차감 반반 설계에서 잔액 부족 거절 포함된 정상 수치. <br>
-=> 다만 **p95 469ms, max 2.26s** — 300 VU에서 request timeout 발생 시작. <br>
+=> 다만 **p95 469ms, max 2.26s**: 300 VU에서 request timeout 발생 시작. <br>
 
 <br>
 <br>
@@ -433,7 +433,7 @@ DB 비관적 락 vs Redis 분산 락 정량 비교
 <br>
 
 
-### 결제 보상 로직 테스트 — 3초 타임아웃 + 부하로 자연 실패 유도 <br>
+### 결제 보상 로직 테스트: 3초 타임아웃 + 부하로 자연 실패 유도 <br>
 
 ```
 50→300 VU 단계별 부하 + 결제 요청 3초 타임아웃 (응답 지연 누적 시 클라이언트가 끊음)
@@ -460,7 +460,7 @@ DB 비관적 락 vs Redis 분산 락 정량 비교
 <img width="773" height="753" alt="image" src="https://github.com/user-attachments/assets/efec7c33-c6e5-48ef-95ba-d29302fa5583" />
 <br>
 <br>
-=> 성공률 73.74%, 실시간 누락 건수 854건 — 그러나 k6 test 후 DB 조회 최종 유실 0건 <br>
+=> 성공률 73.74%, 실시간 누락 건수 854건: 그러나 k6 test 후 DB 조회 최종 유실 0건 <br>
 => 결과: 실제 요청 7,408건 중 10%의 결제 실패 유도로 약 740건의 결제 실패가 있었으며, 실시간 측정에서는 854건의 유실이 감지되었으나 (부하로 인한 타임아웃 이슈 예상) <br> 
 SAGA 보상 + Outbox 재시도 완료 후 최종 유실 0건 (100% 복구)  
 
@@ -475,7 +475,7 @@ SAGA 보상 + Outbox 재시도 완료 후 최종 유실 0건 (100% 복구)
 
 # 기술적 의사결정 & 트러블슈팅
 
-### 분산 트랜잭션 & 동시성 — 문제 발견부터 해결까지
+### 분산 트랜잭션 & 동시성: 문제 발견부터 해결까지
 > [PAYMENT_TROUBLESHOOTING.md](docs/PAYMENT_TROUBLESHOOTING.md)
 
 - MongoDB `findAndModify`로 포인트 차감 → 차감-이력 간 누락 발견 → MySQL `@Transactional`로 전환
@@ -483,7 +483,7 @@ SAGA 보상 + Outbox 재시도 완료 후 최종 유실 0건 (100% 복구)
 - SAGA 보상 적용 → 오히려 악화(90.4% → 97.1% 유실) → 원인: 보상 호출이 커넥션 풀에 추가 부하 → CompensationOutbox로 해결 (최종 유실 0건)
 - DB 비관적 락의 구조적 한계 (`@Transactional` 안에서 락 대기 = 커넥션 점유) → Redis 분산 락으로 락 대기를 트랜잭션 바깥으로 분리. `RedisLockPointFacade`(락) + `RedisLockPointInnerService`(`@Transactional`) 별도 Bean 분리
 
-### k6 부하 테스트 — 문제를 발견하는 도구
+### k6 부하 테스트: 문제를 발견하는 도구
 > [LOAD_TEST.md](docs/LOAD_TEST.md)
 
 - 위 문제들은 전부 부하 테스트에서 발견했다. 단건에서는 보이지 않는 문제가 300명 동시 요청에서 드러남
@@ -499,7 +499,7 @@ SAGA 보상 + Outbox 재시도 완료 후 최종 유실 0건 (100% 복구)
 - 자동완성/실제검색 API 분리 (랭킹 오염 방지)
 - 띄어쓰기 검색 에러, 랭킹 오염, 폴링→이벤트 드리븐 전환 트러블슈팅
 
-### Kubernetes 도입과 제거 — 깨달음
+### Kubernetes 도입과 제거: 깨달음
 > [MULTI_INSTANCE.md](docs/MULTI_INSTANCE.md)
 
 - 대용량 트래픽 대응을 위해 K8s를 도입했으나, 단일 노드 환경에서는 K8s의 핵심 가치(self-healing, HPA, 롤링 업데이트)가 성립하지 않음을 인지
