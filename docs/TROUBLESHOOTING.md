@@ -2,6 +2,8 @@
 
 프론트엔드(React) + 백엔드(Spring Boot MSA)를 Docker Compose로 통합 배포하면서 발생한 이슈와 해결 과정을 기록한다.
 
+> **(갱신)** 이 문서가 기록하는 시점에는 Eureka 기반 서비스 디스커버리 + API Gateway(`api-gateway`)가 구성에 있었다. 이후 단일 노드 환경에서는 K8s와 마찬가지로 그 가치가 성립하지 않는다는 판단으로 제거했고, 현재는 Docker Compose의 서비스명 기반 내장 DNS로만 통신한다 (경위: [MULTI_INSTANCE.md](MULTI_INSTANCE.md)). 아래 `api-gateway`가 등장하는 내용은 제거 이전, 당시 구조를 기준으로 한 기록이다. 최종 구성은 문서 맨 아래 "최종 구성 요약" 표를 참고.
+
 ---
 
 ## 1. Nginx upstream 호스트 resolving 실패
