@@ -19,6 +19,20 @@
 
 <br>
 
+## 검증된 처리 규모
+
+k6 부하 테스트로 실제 확인한 수치입니다(추정치가 아닙니다). 상세: [테스트](#테스트) 섹션, [`docs/LOAD_TEST.md`](docs/LOAD_TEST.md).
+
+| 영역 | 검증 조건 | 결과 |
+|---|---|---|
+| 재고 동시성 | 재고 100개, 10,000명 동시 주문 | 정확히 100건 성공, 초과 판매 0건 |
+| 포인트 동시성 | 300 VU × 5분 | 213,185건 처리(709 TPS), 마이너스 잔액 0건 |
+| 포인트 락 비교 | 3대 인스턴스, 300 VU × 2분 | Redis 분산 락이 처리량 34%↑, p95 지연 35%↓ |
+| 결제 보상 | 7,408건 중 10% 장애 주입 | 최종 포인트 유실 0건 |
+| 정산 배치 동시성 | 분산 락 없는 10개 인스턴스 동시 실행 | 데이터 정합성은 유지, HikariCP 풀 고갈을 발견하고 원인을 규명 |
+
+<br>
+
 ## 서비스 아키텍처
 <img width="1440" alt="image" src="docs/images/architecture.svg" />
 
@@ -57,6 +71,34 @@ GongGuHaSong/
 
 <br>
 
+## API 요약
+
+핵심 엔드포인트만 정리했습니다. 서비스당 1~2개씩 더 있는 조회/삭제용 CRUD 엔드포인트는 생략했습니다.
+
+| 서비스 | Method | Path | 설명 |
+|---|---|---|---|
+| member | POST | `/member` | 회원가입 |
+| member | PATCH | `/my/edit/{pid}` | 회원 정보 수정 |
+| product | POST | `/sell` | 공구 등록 |
+| product | GET | `/sell/{id}` | 공구 상세 (Redis 캐시) |
+| product | POST | `/sell/{id}/stock` | 재고 원자적 차감 |
+| product | POST | `/sell/{id}/stock/restore` | 재고 복구 (SAGA 보상, 멱등) |
+| order | POST | `/order` | 주문 생성 (재고 차감 → Kafka 발행 → WebSocket 브로드캐스트) |
+| payment | POST | `/payment` | 결제 생성 (SAGA Orchestration) |
+| payment | POST | `/payment/refund/{paymentId}` | 결제 환불 |
+| payment | POST | `/payment/settlement/run` | 공구 마감 정산 배치 수동 실행 |
+| payment | GET | `/payment/user/{userId}` | 유저별 결제 내역 |
+| payment | POST | `/payment/card` | 카드 등록 |
+| point | GET | `/point/{userId}` | 포인트 잔액 조회 |
+| point | POST | `/point/earn` | 포인트 적립 |
+| point | POST | `/point/use` | 포인트 사용 (멱등) |
+| point | POST | `/point/cancel` | 포인트 사용 취소 (멱등) |
+| search | GET | `/search` | 통합 검색 (실시간 랭킹 갱신) |
+| search | GET | `/search/suggest` | 자동완성 |
+| search | GET | `/search/ranking` | 실시간 랭킹 조회 |
+
+<br>
+
 ## 데이터베이스 구조
 
 > 물리 인스턴스는 MySQL 1대, MongoDB 1대를 공유하되, 서비스별로 논리 스키마를 분리하고 전용 계정으로 접근 권한을 격리했습니다. (`mysql-init.sql`, `mongo-init.js`에서 서비스별 DB + 유저 생성, 자기 DB에만 읽기/쓰기 권한 부여)
@@ -81,11 +123,26 @@ GongGuHaSong/
 ### 주문 → Kafka 팬아웃
 
 > 1건 주문이 3개 서비스에 동시 전달되는 이벤트 드리븐 구조
->
-<br>
-<img width="800" alt="image" src="docs/images/order-kafka-fanout.svg" />
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Order as Order Service
+    participant Product as Product Service
+    participant Kafka
+    participant Search as Search Service
 
+    Browser->>Order: POST /order
+    Order->>Product: 재고 확인 + 차감 (Feign, 동기)
+    Order->>Kafka: order-events 발행
+    par 비동기 팬아웃
+        Kafka-->>Search: 랭킹 갱신
+    and
+        Kafka-->>Product: 주문 수량 캐시 갱신
+    end
+    Search-->>Browser: WS 실시간 랭킹
+    Note over Order,Product: 포인트 적립은 이 경로에 없습니다. 결제 완료 시점에 Outbox로 처리합니다(아래 "정산 배치" 참고).
+```
 
 <br>
 

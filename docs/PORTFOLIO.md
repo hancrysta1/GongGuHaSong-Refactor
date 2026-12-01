@@ -1,4 +1,4 @@
-# 공구하송 — 공동구매 플랫폼 리팩토링
+# 공구하송: 공동구매 플랫폼 리팩토링
 
 > MSA 환경에서 결제 정합성을 어떻게 보장했는가
 
@@ -14,7 +14,7 @@
 
 ### 한 줄 요약
 
-MSA 분산 환경에서 결제 장애 시 포인트 유실 90.4% → SAGA + Outbox로 0건, Redis 분산 락으로 처리량 34%↑ · p95 35%↓
+MSA 분산 환경에서 결제 장애 시 포인트 유실 90.4% → SAGA + Outbox로 0건, Redis 분산 락으로 처리량 34%↑ / p95 35%↓
 
 ### 내가 한 것 (리팩토링)
 
@@ -32,11 +32,11 @@ MSA 분산 환경에서 결제 장애 시 포인트 유실 90.4% → SAGA + Outb
 
 ---
 
-## 왜 리팩토링했는가
+## 리팩토링한 이유
 
-원래 프로젝트는 "공구 참여 요청"까지만 가능한 커뮤니티 사이트였음. 결제도 없고, 재고 관리도 없고, 갯수는 본인이 직접 입력하는 구조.
+원래 프로젝트는 "공구 참여 요청"까지만 가능한 커뮤니티 사이트였습니다. 결제도 없고, 재고 관리도 없고, 갯수는 본인이 직접 입력하는 구조였습니다.
 
-이걸 누구나 실시간으로 결제하고 참여할 수 있는 쇼핑몰 수준의 플랫폼으로 확장하고 싶었음.
+이걸 누구나 실시간으로 결제하고 참여할 수 있는 쇼핑몰 수준의 플랫폼으로 확장하고 싶었습니다.
 
 | | Before (2022, 팀) | After (리팩토링, 1인) |
 |---|---|---|
@@ -74,8 +74,8 @@ Browser ──REST──→ Nginx ──────→ │  Member   Product   
 
 ## 데이터 모델 (ERD)
 
-MSA에서는 서비스 간 DB가 물리적으로 분리되어 있어 외래키(FK) 대신 userId, orderId 같은 논리적 참조로 관계를 맺음.
-서비스 내부는 같은 DB이므로 JPA 관계 매핑 가능. 서비스 간은 API/Kafka로만 통신.
+MSA에서는 서비스 간 DB가 물리적으로 분리되어 있어 외래키(FK) 대신 userId, orderId 같은 논리적 참조로 관계를 맺습니다.
+서비스 내부는 같은 DB이므로 JPA 관계 매핑이 가능합니다. 서비스 간은 API/Kafka로만 통신합니다.
 
 ```
 ┌─── point_db (MySQL) ─────────────────────────┐
@@ -155,11 +155,11 @@ MSA에서는 서비스 간 DB가 물리적으로 분리되어 있어 외래키(F
 
 ---
 
-## 결제 트러블슈팅 — 문제 발견부터 해결까지
+## 결제 트러블슈팅: 문제 발견부터 해결까지
 
-### 1. 문제: 분산 환경에서 결제가 실패하면 돈이 사라진다
+### 1. 문제: 분산 환경에서 결제가 실패하면 돈이 사라집니다
 
-payment-service와 point-service가 분리된 MSA 구조에서, 결제 흐름은 다음과 같다:
+payment-service와 point-service가 분리된 MSA 구조에서, 결제 흐름은 다음과 같습니다.
 
 ```
 클라이언트 → payment-service → point-service (포인트 차감, Feign 동기)
@@ -182,11 +182,11 @@ Payment saved = paymentRepository.save(payment);
 
 **포인트는 차감됐는데 클라이언트는 결제 실패로 인지 → 유실.**
 
-포인트 차감을 Feign 동기 호출로 하는 이유는, 잔액 확인 → 차감 → 결제 진행의 순서가 보장돼야 하기 때문이다. Kafka(비동기)로 하면 카드 결제가 먼저 완료된 후에 잔액 부족을 알게 되는 문제가 생긴다. (반면 적립은 실패해도 나중에 보상하면 되므로 Kafka 비동기로 처리한다. — 단, 이후 리팩토링으로 적립 발행 자체가 결제 커밋 직후 동기 블로킹 호출로 바뀌었다. 상세는 ARCHITECTURE.md 참고.)
+포인트 차감을 Feign 동기 호출로 하는 이유는, 잔액 확인 → 차감 → 결제 진행의 순서가 보장돼야 하기 때문입니다. Kafka(비동기)로 하면 카드 결제가 먼저 완료된 후에 잔액 부족을 알게 되는 문제가 생깁니다. (반면 적립은 실패해도 나중에 보상하면 되므로 Kafka 비동기로 처리합니다. 단, 이후 리팩토링으로 적립 발행 자체가 결제 커밋 직후 동기 블로킹 호출로 바뀌었습니다. 상세는 ARCHITECTURE.md를 참고해주세요.)
 
-그런데 동기든 비동기든 MSA에서는 서비스 간 트랜잭션이 분리된다. 모놀리식이었으면 같은 DB, 같은 `@Transactional`로 롤백되지만, MSA에서는 point-service가 별도 DB를 가지고 있고 Feign 호출 시점에 point-service의 트랜잭션이 이미 커밋된다. payment-service에서 롤백해도 point-service의 차감은 되돌릴 수 없다.
+그런데 동기든 비동기든 MSA에서는 서비스 간 트랜잭션이 분리됩니다. 모놀리식이었으면 같은 DB, 같은 `@Transactional`로 롤백되지만, MSA에서는 point-service가 별도 DB를 가지고 있고 Feign 호출 시점에 point-service의 트랜잭션이 이미 커밋됩니다. payment-service에서 롤백해도 point-service의 차감은 되돌릴 수 없습니다.
 
-**부하 테스트로 확인** — k6로 300명 동시 결제, **결제 요청 타임아웃을 3초로 강제**해서 부하가 올라가면 일부 결제가 응답 대기 중 끊기도록 자연 실패를 유도:
+**부하 테스트로 확인**: k6로 300명 동시 결제, **결제 요청 타임아웃을 3초로 강제**해서 부하가 올라가면 일부 결제가 응답 대기 중 끊기도록 자연 실패를 유도했습니다.
 
 ```
 총 결제:      7,263건
@@ -196,7 +196,7 @@ Payment saved = paymentRepository.save(payment);
 
 ### 2. 해결 1차: SAGA 보상 트랜잭션 → 오히려 악화
 
-실패 시 역순으로 보상하는 SAGA 패턴을 적용했다:
+실패 시 역순으로 보상하는 SAGA 패턴을 적용했습니다.
 
 ```java
 // PaymentService.createPayment() — catch 블록
@@ -222,7 +222,7 @@ Payment saved = paymentRepository.save(payment);
 포인트 유실: 691건 (유실률 97.1%)  ← 90.4%에서 악화
 ```
 
-**원인:** 보상 호출 자체가 point-service로의 Feign 요청이다. 300명이 동시에 결제하면서 동시에 보상까지 발생하면, point-service로의 요청이 2배로 늘어난다.
+**원인:** 보상 호출 자체가 point-service로의 Feign 요청입니다. 300명이 동시에 결제하면서 동시에 보상까지 발생하면, point-service로의 요청이 2배로 늘어납니다.
 
 ```
 결제 실패 → 보상 호출 → point-service 부하 증가
@@ -230,11 +230,11 @@ Payment saved = paymentRepository.save(payment);
 → 보상도 실패 → 유실
 ```
 
-보상 로직이 시스템에 추가 부하를 주는 구조이기 때문에, 부하가 높을 때 보상이 가장 필요한 순간에 보상이 실패한다.
+보상 로직이 시스템에 추가 부하를 주는 구조이기 때문에, 부하가 높을 때 보상이 가장 필요한 순간에 보상이 실패합니다.
 
-### 3. 해결 2차: CompensationOutbox — 즉시 실패해도 나중에 복구
+### 3. 해결 2차: CompensationOutbox: 즉시 실패해도 나중에 복구
 
-보상 호출이 실패하면 로컬 DB에 저장하고, 트래픽이 줄었을 때 재시도한다:
+보상 호출이 실패하면 로컬 DB에 저장하고, 트래픽이 줄었을 때 재시도합니다.
 
 ```java
 // PaymentService.createPayment() — catch 블록 (Outbox 적용 후)
@@ -289,7 +289,7 @@ public void retryFailedCompensations() {
 
 ### 4. 문제: DB 비관적 락의 구조적 한계
 
-포인트 동시성은 `SELECT FOR UPDATE`로 해결했다:
+포인트 동시성은 `SELECT FOR UPDATE`로 해결했습니다.
 
 ```java
 // PointService.java
@@ -303,9 +303,9 @@ public Point usePoints(String userId, int amount, String description) {
 }
 ```
 
-300 VU 부하 테스트에서 p95 469ms, max 2.26s로 지연이 쌓이기 시작했다. `SELECT FOR UPDATE`의 락은 트랜잭션이 COMMIT할 때 풀리고, `@Transactional` 진입 시 커넥션을 획득하기 때문에 **락을 못 잡아도 커넥션을 반환할 수 없는 구조**다.
+300 VU 부하 테스트에서 p95 469ms, max 2.26s로 지연이 쌓이기 시작했습니다. `SELECT FOR UPDATE`의 락은 트랜잭션이 COMMIT할 때 풀리고, `@Transactional` 진입 시 커넥션을 획득하기 때문에 **락을 못 잡아도 커넥션을 반환할 수 없는 구조**입니다.
 
-### 5. 해결: Redis 분산 락 — 락 대기를 트랜잭션 바깥으로
+### 5. 해결: Redis 분산 락: 락 대기를 트랜잭션 바깥으로
 
 ```java
 // RedisLockPointFacade.java — 락 획득 (트랜잭션 바깥)
@@ -341,7 +341,7 @@ public Point usePoints(String userId, int amount, String description) {
 }
 ```
 
-**별도 Bean으로 분리한 이유:** 같은 클래스 내 메서드 호출은 Spring AOP 프록시가 적용되지 않아 `@Transactional`이 동작하지 않기 때문.
+**별도 Bean으로 분리한 이유:** 같은 클래스 내 메서드 호출은 Spring AOP 프록시가 적용되지 않아 `@Transactional`이 동작하지 않기 때문입니다.
 
 **비교 실험** (point-service 3대 + nginx LB, 300 VU, 2분):
 
@@ -407,8 +407,8 @@ if (existing.isPresent()) {
 | 분산 환경 포인트 유실 | 서비스 간 트랜잭션 분리 → 부분 실패 | SAGA 보상 | 보상 자체가 실패 → 2차 문제 |
 | SAGA 보상이 오히려 악화 | 보상 호출이 커넥션 풀에 추가 부하 | CompensationOutbox 재시도 | 최종 유실 0건 |
 | DB 락 커넥션 점유 | `@Transactional` 안에서 락 대기 = 커넥션 반환 불가 | Redis 분산 락 (락 대기를 트랜잭션 바깥으로) | 처리량 34%↑, p95 35%↓ |
-| 금액 위변조 | 클라이언트에서 금액 조작 가능 | HMAC-SHA256 서명 검증 | — |
-| 네트워크 타임아웃 중복 결제 | 클라이언트 재시도 시 이중 결제 | 멱등성 키 (orderId) | — |
+| 금액 위변조 | 클라이언트에서 금액 조작 가능 | HMAC-SHA256 서명 검증 | 없음 |
+| 네트워크 타임아웃 중복 결제 | 클라이언트 재시도 시 이중 결제 | 멱등성 키 (orderId) | 없음 |
 
 ---
 
@@ -421,4 +421,4 @@ if (existing.isPresent()) {
 | [REALTIME_SEARCH.md](REALTIME_SEARCH.md) | ES + Nori + WebSocket 실시간 검색 구축 |
 | [DATABASE_SEPARATION.md](DATABASE_SEPARATION.md) | DB 분리 + Polyglot Persistence |
 | [PAYMENT_SECURITY.md](PAYMENT_SECURITY.md) | 결제 보안 설계 (HMAC, 카드 마스킹, DB 접근 권한 분리) |
-| [MULTI_INSTANCE.md](MULTI_INSTANCE.md) | K8s 도입과 제거 — 깨달음 |
+| [MULTI_INSTANCE.md](MULTI_INSTANCE.md) | K8s 도입과 제거: 깨달음 |

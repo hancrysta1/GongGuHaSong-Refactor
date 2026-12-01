@@ -2,7 +2,7 @@
 
 ## 프로젝트 개요
 
-공구하송은 공동구매 플랫폼으로, 모놀리식 Spring Boot 애플리케이션에서 마이크로서비스 아키텍처(MSA)로 전환한 프로젝트이다.
+공구하송은 공동구매 플랫폼으로, 모놀리식 Spring Boot 애플리케이션에서 마이크로서비스 아키텍처(MSA)로 전환한 프로젝트입니다.
 
 ---
 
@@ -100,7 +100,7 @@ Kafka를 선택한 이유 (vs RabbitMQ).
 ### 2. 실시간 검색 랭킹: 폴링 → 이벤트 드리븐 + 폴백
 
 Before (문제점).
-- `@Scheduled(fixedRate=10000)` — 10초마다 서버 타이머로 랭킹 브로드캐스트
+- `@Scheduled(fixedRate=10000)`: 10초마다 서버 타이머로 랭킹 브로드캐스트
 - WebSocket 연결은 유지하지만 실질적으로 서버 사이드 폴링과 동일
 - 데이터 변화가 없어도 불필요한 DB 조회 + 네트워크 전송 발생
 - 주문 직후 최대 10초 지연
@@ -150,7 +150,7 @@ After (개선).
 | 이벤트 | 포인트 |
 |--------|--------|
 | 주문 확정 | +수량 × 100P (Kafka 이벤트) |
-| 결제 시 사용 | -사용량 (Feign 동기 호출 — 잔액 검증 필수) |
+| 결제 시 사용 | -사용량 (Feign 동기 호출: 잔액 검증 필수) |
 | 환불 | +사용량 복구 (Feign 동기 호출) |
 
 포인트 사용은 왜 Kafka가 아닌 Feign인가?
@@ -158,9 +158,9 @@ After (개선).
 - 비동기 처리 시 잔액 부족인데 결제가 진행되는 정합성 문제 발생
 - 반면 적립은 실패해도 나중에 보상 가능 → 비동기(Kafka) 적합
 
-> **(갱신)** "적립은 비동기라 영향 없다"는 전제는 현재 구현과 다르다. 적립 발행(`PointEarnEventPublisher`)이 `kafkaTemplate.send(...).get(5, SECONDS)`로 브로커 ack까지 동기 대기하고, 이 호출이 결제/정산 트랜잭션의 `AFTER_COMMIT` 리스너(`OutboxDispatchListener`)에서 같은 스레드로 실행되므로 결제·정산 응답 시간에 최대 5초까지 영향을 줄 수 있다.
+> **(갱신)** "적립은 비동기라 영향 없다"는 전제는 현재 구현과 다릅니다. 적립 발행(`PointEarnEventPublisher`)이 `kafkaTemplate.send(...).get(5, SECONDS)`로 브로커 ack까지 동기 대기하고, 이 호출이 결제/정산 트랜잭션의 `AFTER_COMMIT` 리스너(`OutboxDispatchListener`)에서 같은 스레드로 실행되므로 결제/정산 응답 시간에 최대 5초까지 영향을 줄 수 있습니다.
 
-### 6. 포인트 동시성 제어 — DB 비관적 락 → Redis 분산 락
+### 6. 포인트 동시성 제어: DB 비관적 락 → Redis 분산 락
 
 **DB 비관적 락 (`PointService`)**
 
@@ -175,7 +175,7 @@ public Point usePoints(String userId, int amount, String description) {
 }
 ```
 
-문제: `SELECT FOR UPDATE`의 락 범위 = 트랜잭션 범위. 락을 못 잡아도 트랜잭션이 끝나기 전까지 커넥션을 반환할 수 없다. 단일 인스턴스에서는 문제없지만, 인스턴스가 늘어나면 커넥션 풀이 같은 행에 경합하여 풀 고갈 발생.
+문제: `SELECT FOR UPDATE`의 락 범위 = 트랜잭션 범위. 락을 못 잡아도 트랜잭션이 끝나기 전까지 커넥션을 반환할 수 없습니다. 단일 인스턴스에서는 문제없지만, 인스턴스가 늘어나면 커넥션 풀이 같은 행에 경합하여 풀 고갈이 발생합니다.
 
 **Redis 분산 락 (`RedisLockPointFacade` + `RedisLockPointInnerService`)**
 
@@ -228,7 +228,7 @@ public Point usePoints(String userId, int amount, String description) {
 | REST (동기 호출) | 결제 → 포인트 사용/환불 (SAGA 보상 트랜잭션 포함) | 즉시 응답(잔액 확인) 필요, 실패 시 역순 보상 |
 | WebSocket (클라이언트 푸시) | 실시간 랭킹, 주문 알림 | 브라우저에 즉시 반영 |
 
-> **(갱신)** 포인트 적립 행은 발행 주체가 order-service가 아니라 결제 완료·정산 시점의 payment-service(Outbox + `AFTER_COMMIT`)로 바뀌었고, 그 발행 호출 자체도 동기 블로킹이다. 위 표의 "Kafka = 비동기 이벤트"는 랭킹 갱신·재고 예약에는 맞지만, 현재 적립 경로에는 적용되지 않는다.
+> **(갱신)** 포인트 적립 행은 발행 주체가 order-service가 아니라 결제 완료/정산 시점의 payment-service(Outbox + `AFTER_COMMIT`)로 바뀌었고, 그 발행 호출 자체도 동기 블로킹입니다. 위 표의 "Kafka = 비동기 이벤트"는 랭킹 갱신/재고 예약에는 맞지만, 현재 적립 경로에는 적용되지 않습니다.
 
 ---
 
@@ -251,16 +251,16 @@ Docker Compose 서비스명   - 서비스 디스커버리 (서비스명으로 �
 ## 향후 개선 방향
 
 ### 구현 완료
-- [x] SAGA 패턴 (Orchestration) — 결제 시 포인트 차감 → 카드 결제 → DB 저장, 실패 시 역순 보상(카드 환불 → 포인트 복구 → 재고 복구 → 적립 포인트 회수) + CompensationOutbox 재시도. 결제 3초 타임아웃 + 부하로 자연 실패를 유도해 검증 (포인트 유실률 90.4% → 0%)
-- [x] 동시성 제어 — point-service: MySQL `SELECT FOR UPDATE` 비관적 락 + Redis 분산 락(Redisson). 단일 인스턴스에서는 DB 락이 처리량 68% 우위, 3대 스케일아웃 시 Redis 락이 처리량 82% 증가·p95 55% 개선으로 역전 ([부하 테스트 결과](LOAD_TEST.md))
-- [x] Polyglot Persistence — 금전 도메인(point, payment)은 MySQL, 나머지는 MongoDB. 서비스 특성에 맞는 DB 선택
-- [x] Database per Service — 서비스별 독립 DB (MongoDB 4개 + MySQL 2개 + ES 1개)
-- [x] Redis Cache — 상품 캐시, 랭킹 캐시, 포인트 캐시
-- [x] 실시간 검색 랭킹 — Elasticsearch + Nori + WebSocket + Kafka 이벤트 드리븐
+- [x] SAGA 패턴 (Orchestration): 결제 시 포인트 차감 → 카드 결제 → DB 저장, 실패 시 역순 보상(카드 환불 → 포인트 복구 → 재고 복구 → 적립 포인트 회수) + CompensationOutbox 재시도. 결제 3초 타임아웃 + 부하로 자연 실패를 유도해 검증 (포인트 유실률 90.4% → 0%)
+- [x] 동시성 제어, point-service: MySQL `SELECT FOR UPDATE` 비관적 락 + Redis 분산 락(Redisson). 단일 인스턴스에서는 DB 락이 처리량 68% 우위, 3대 스케일아웃 시 Redis 락이 처리량 82% 증가/p95 55% 개선으로 역전 ([부하 테스트 결과](LOAD_TEST.md))
+- [x] Polyglot Persistence: 금전 도메인(point, payment)은 MySQL, 나머지는 MongoDB. 서비스 특성에 맞는 DB 선택
+- [x] Database per Service: 서비스별 독립 DB (MongoDB 4개 + MySQL 2개 + ES 1개)
+- [x] Redis Cache: 상품 캐시, 랭킹 캐시, 포인트 캐시
+- [x] 실시간 검색 랭킹: Elasticsearch + Nori + WebSocket + Kafka 이벤트 드리븐
 
 ### 향후 개선
-- [ ] Kafka Dead Letter Queue(DLQ) — SAGA 보상 실패 건 재처리
-- [ ] Circuit Breaker (Resilience4j) — REST 호출(결제↔포인트)에 서킷 브레이커 적용
-- [x] CompensationOutbox — 보상 트랜잭션 실패 건을 로컬 DB에 저장 → 30초 폴링 스케줄러 재시도 (최대 5회)
-- [x] ~~Kubernetes 전환~~ — 도입 후 제거. 단일 노드 환경에서 K8s의 핵심 가치가 성립하지 않아 Docker Compose 유지 ([깨달음](MULTI_INSTANCE.md))
-- [ ] 분산 추적 (Zipkin/Jaeger) — 서비스 간 요청 추적 및 병목 분석
+- [ ] Kafka Dead Letter Queue(DLQ): SAGA 보상 실패 건 재처리
+- [ ] Circuit Breaker (Resilience4j): REST 호출(결제↔포인트)에 서킷 브레이커 적용
+- [x] CompensationOutbox: 보상 트랜잭션 실패 건을 로컬 DB에 저장 → 30초 폴링 스케줄러 재시도 (최대 5회)
+- [x] ~~Kubernetes 전환~~: 도입 후 제거. 단일 노드 환경에서 K8s의 핵심 가치가 성립하지 않아 Docker Compose 유지 ([깨달음](MULTI_INSTANCE.md))
+- [ ] 분산 추적 (Zipkin/Jaeger): 서비스 간 요청 추적 및 병목 분석
