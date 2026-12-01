@@ -117,7 +117,7 @@ GongGuHaSong/
 | 같은 트랜잭션 | Outbox 적재: `POINT_EARN_PENDING` (적립 "예정"만) | 되돌릴 적립 자체가 없음 (예정 적립은 이 트랜잭션에서만 생김) |
 | 보상 실패 시 | 없음 | CompensationOutbox 저장 → 30초 폴링 재시도 (최대 5회) |
 
-> **(갱신)** 적립은 예정(PENDING)/확정(CONFIRM)/취소(CANCEL) 3단계로 분리됐고, 트리거도 order-service의 주문 확정이 아니라 payment-service의 결제 완료/정산입니다. 발행은 `OutboxDispatchListener`가 커밋 직후(`AFTER_COMMIT`) 같은 스레드에서 수행하며, Kafka 발행 자체도 브로커 ack까지 블로킹 대기(`PointEarnEventPublisher`, 최대 5초)합니다. "Kafka라서 비동기/응답 시간 무관"은 현재 구현과 다릅니다. 확정/취소가 어떻게 일어나는지는 바로 아래 "정산 배치" 참고하십시오.
+> **(갱신)** 적립은 예정(PENDING)/확정(CONFIRM)/취소(CANCEL) 3단계로 분리됐고, 트리거도 order-service의 주문 확정이 아니라 payment-service의 결제 완료/정산입니다. 발행은 `OutboxDispatchListener`가 커밋 직후(`AFTER_COMMIT`) 같은 스레드에서 수행하며, Kafka 발행 자체도 브로커 ack까지 블로킹 대기(`PointEarnEventPublisher`, 최대 5초)합니다. "Kafka라서 비동기/응답 시간 무관"은 현재 구현과 다릅니다. 확정/취소가 어떻게 일어나는지는 바로 아래 "정산 배치" 참고해주세요.
 
 <br>
 <br>
@@ -147,7 +147,7 @@ k6(`load-test/8,9,10-*.js`)로 실제 동시 실행을 재현해 검증했습니
 | 10개 인스턴스 동시 실행 | HikariCP 풀 고갈: 7분 41초간 서비스 전체 영향 |
 | 단일 인스턴스, 500건 순차 처리 | 19.2초, 문제없음 |
 
-원인은 "건수"가 아니라 "동시 인스턴스 경쟁"입니다. 데이터 정합성(이중 환불/포인트 과복구)은 끝까지 깨지지 않았습니다. 상세는 [`docs/PAYMENT_TROUBLESHOOTING.md`](docs/PAYMENT_TROUBLESHOOTING.md)를 참고하십시오.
+원인은 "건수"가 아니라 "동시 인스턴스 경쟁"입니다. 데이터 정합성(이중 환불/포인트 과복구)은 끝까지 깨지지 않았습니다. 상세는 [`docs/PAYMENT_TROUBLESHOOTING.md`](docs/PAYMENT_TROUBLESHOOTING.md)를 참고해주세요.
 
 <br>
 <br>
