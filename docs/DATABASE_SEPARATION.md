@@ -1,6 +1,6 @@
 # Database per Service 패턴 적용
 
-## 1. 왜 DB를 분리했는가
+## 1. DB를 분리한 이유
 
 ### 변경 전: 단일 DB 공유
 
@@ -19,7 +19,7 @@ MongoDB (database: sm)
 → 사실상 모놀리식 DB
 ```
 
-이 구조에서는 서비스 간 데이터 경계가 없다. 코드 레벨에서는 마이크로서비스로 분리되어 있지만, DB 레벨에서는 하나의 애플리케이션과 다를 바 없다. 어떤 서비스든 다른 서비스의 컬렉션에 직접 접근할 수 있기 때문에, 서비스 간 결합도가 높아지고, 한 서비스의 스키마 변경이 다른 서비스에 영향을 줄 수 있다.
+이 구조에서는 서비스 간 데이터 경계가 없습니다. 코드 레벨에서는 마이크로서비스로 분리되어 있지만, DB 레벨에서는 하나의 애플리케이션과 다를 바 없습니다. 어떤 서비스든 다른 서비스의 컬렉션에 직접 접근할 수 있기 때문에, 서비스 간 결합도가 높아지고, 한 서비스의 스키마 변경이 다른 서비스에 영향을 줄 수 있습니다.
 
 ### 변경 후: 서비스별 DB 분리
 
@@ -39,7 +39,7 @@ MongoDB 인스턴스
     └── search_log, order_record 컬렉션
 ```
 
-각 서비스는 자신의 database에만 접근할 수 있다. 다른 서비스의 데이터가 필요하면 반드시 API(REST, Kafka)를 통해서만 요청해야 한다.
+각 서비스는 자신의 database에만 접근할 수 있습니다. 다른 서비스의 데이터가 필요하면 반드시 API(REST, Kafka)를 통해서만 요청해야 합니다.
 
 ### 적용 근거
 
@@ -48,23 +48,23 @@ MongoDB 인스턴스
 > *"Each service has its own private database. Any other service that needs that data must use the first service's API."*
 > 출처: Chris Richardson, Microservices Patterns (Manning, 2018)
 
-마이크로서비스의 핵심 가치는 서비스 간 독립적 배포와 확장이다. DB를 공유하면 스키마 변경 시 모든 서비스를 함께 수정해야 하므로, 독립적 배포가 불가능해진다.
+마이크로서비스의 핵심 가치는 서비스 간 독립적 배포와 확장입니다. DB를 공유하면 스키마 변경 시 모든 서비스를 함께 수정해야 하므로, 독립적 배포가 불가능해집니다.
 
 2. 금융 서비스의 데이터 격리 요건
 
-이 프로젝트는 결제와 포인트를 다루는 서비스이다. 결제 정보(카드, 결제 내역)와 회원 정보가 같은 database에 있으면.
+이 프로젝트는 결제와 포인트를 다루는 서비스입니다. 결제 정보(카드, 결제 내역)와 회원 정보가 같은 database에 있으면.
 - payment-service의 보안 취약점이 회원 정보 유출로 이어질 수 있음
 - 개발자가 실수로 다른 서비스의 데이터를 직접 수정할 수 있음
 
-DB를 분리하면 blast radius(영향 범위)가 해당 서비스로 한정된다.
+DB를 분리하면 blast radius(영향 범위)가 해당 서비스로 한정됩니다.
 
 3. 서비스별 독립적 스케일링
 
-향후 특정 서비스의 트래픽이 증가하면 해당 서비스의 DB만 독립적으로 스케일업(replica set, sharding)할 수 있다. DB가 공유되어 있으면 전체를 함께 스케일링해야 한다.
+향후 특정 서비스의 트래픽이 증가하면 해당 서비스의 DB만 독립적으로 스케일업(replica set, sharding)할 수 있습니다. DB가 공유되어 있으면 전체를 함께 스케일링해야 합니다.
 
 ### Polyglot Persistence: 서비스 특성에 맞는 DB 선택 (업데이트)
 
-초기에는 전 서비스 MongoDB 논리적 분리였으나, 동시성 문제를 해결하면서 금전 도메인은 RDBMS가 적합하다는 걸 체감하여 point-service와 payment-service를 MySQL로 리팩토링했다.
+초기에는 전 서비스 MongoDB 논리적 분리였으나, 동시성 문제를 해결하면서 금전 도메인은 RDBMS가 적합하다는 걸 체감하여 point-service와 payment-service를 MySQL로 리팩토링했습니다.
 
 | 서비스 | DB | 선택 근거 |
 |--------|-----|----------|
@@ -77,11 +77,11 @@ DB를 분리하면 blast radius(영향 범위)가 해당 서비스로 한정된�
 
 현재 인프라: MongoDB 1개 + MySQL 1개 + Elasticsearch 1개 (Docker Compose)
 
-프로덕션에서는 금전 도메인 DB를 별도 인스턴스로 물리적 분리하는 것이 권장된다.
+프로덕션에서는 금전 도메인 DB를 별도 인스턴스로 물리적 분리하는 것이 권장됩니다.
 
 ### 서비스 간 데이터 접근 방식
 
-DB가 분리되면 서비스 간 데이터 접근은 반드시 API를 통해야 한다.
+DB가 분리되면 서비스 간 데이터 접근은 반드시 API를 통해야 합니다.
 
 ```
 [ DB 공유 시: 안티패턴 ]
@@ -103,7 +103,7 @@ order-service → REST → member-service → MongoDB(member-db)
 | order → product/search | Kafka (`order-events`) | 재고 캐시/랭킹 갱신 |
 | payment → point | Kafka (`point-earn-events`) | 적립 예정/확정/취소 (PENDING/CONFIRM/CANCEL) |
 
-모든 서비스 간 데이터 접근이 API를 통해 이루어지고 있으며, DB 직접 접근은 없다.
+모든 서비스 간 데이터 접근이 API를 통해 이루어지고 있으며, DB 직접 접근은 없습니다.
 
 ---
 
@@ -129,8 +129,8 @@ spring.
 # search-service:  database: search-db
 ```
 
-MongoDB는 database가 존재하지 않으면 첫 데이터 삽입 시 자동 생성하므로, 별도의 DB 생성 작업이 필요 없다.
+MongoDB는 database가 존재하지 않으면 첫 데이터 삽입 시 자동 생성하므로, 별도의 DB 생성 작업이 필요 없습니다.
 
 ### Docker Compose 환경
 
-Docker 환경에서는 환경변수 `SPRING_DATA_MONGODB_HOST=mongodb`로 MongoDB 호스트를 지정하고, database 이름은 각 서비스의 application.yml에 정의되어 있으므로 추가 설정이 필요 없다.
+Docker 환경에서는 환경변수 `SPRING_DATA_MONGODB_HOST=mongodb`로 MongoDB 호스트를 지정하고, database 이름은 각 서비스의 application.yml에 정의되어 있으므로 추가 설정이 필요 없습니다.
