@@ -14,9 +14,9 @@
 
 그래서 Docker Compose → Kubernetes로 전환했습니다. 실제로 K8s 환경에서 point-service를 3대로 스케일 아웃하고, 트래픽이 분배되는 것까지 확인했습니다. 그 과정에서 얻은 것도 있었습니다.
 
-- Eureka + API Gateway가 K8s Service DNS + kube-proxy와 완전히 중복된다는 걸 파악하고 제거했습니다
-- Java RestTemplate의 HTTP Keep-Alive가 kube-proxy의 TCP 연결 단위 분배와 충돌해서 한 Pod에 트래픽이 고착되는 문제를 발견하고, `Connection: close` 헤더로 해결했습니다
-- Docker Compose에서 잘 되던 Kafka가 K8s에서 CrashLoopBackOff를 일으킨 원인(K8s Service 환경변수 자동 주입 충돌)을 찾아서 해결했습니다
+- Eureka + API Gateway가 K8s Service DNS + kube-proxy와 완전히 중복된다는 걸 파악하고 제거했습니다.
+- Java RestTemplate의 HTTP Keep-Alive가 kube-proxy의 TCP 연결 단위 분배와 충돌해서 한 Pod에 트래픽이 고착되는 문제를 발견하고, `Connection: close` 헤더로 해결했습니다.
+- Docker Compose에서 잘 되던 Kafka가 K8s에서 CrashLoopBackOff를 일으킨 원인(K8s Service 환경변수 자동 주입 충돌)을 찾아서 해결했습니다.
 
 기술적으로 배운 건 있었습니다. 하지만 문제는 그 다음이었습니다.
 
