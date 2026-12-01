@@ -17,8 +17,8 @@ nginx: [emerg] host not found in upstream "api-gateway" in /etc/nginx/conf.d/def
 
 Docker Compose에서 `depends_on`을 설정해두었지만, `depends_on`은 컨테이너 시작 순서만 보장할 뿐 해당 서비스가 완전히 준비되었는지는 보장하지 않는다. Docker 공식 문서에서도 이 점을 명시하고 있다.
 
-> *"depends_on does not wait for a container to be 'ready' — only until it's been started."*
-> — [Docker Docs: depends_on](https://docs.docker.com/compose/compose-file/05-services/#depends_on)
+> *"depends_on does not wait for a container to be 'ready': only until it's been started."*
+> 참고: [Docker Docs: depends_on](https://docs.docker.com/compose/compose-file/05-services/#depends_on)
 
 즉, `api-gateway` 컨테이너가 시작은 되었지만 아직 네트워크에 등록되기 전에 Nginx가 설정을 로드하면서 DNS resolve를 시도한 것이다. Nginx는 기본적으로 시작 시점에 단 한 번만 upstream의 DNS를 resolve하고, 이 시점에 실패하면 프로세스 자체가 기동되지 않는다.
 
@@ -29,7 +29,7 @@ Nginx 공식 문서의 [proxy_pass with variable](https://nginx.org/en/docs/http
 
 Docker는 컨테이너 간 서비스 디스커버리를 위해 내장 DNS 서버(`127.0.0.11`)를 제공한다.
 > *"Containers that use a custom network use Docker's embedded DNS server at 127.0.0.11."*
-> — [Docker Docs: Embedded DNS server](https://docs.docker.com/engine/network/#dns-services)
+> 참고: [Docker Docs: Embedded DNS server](https://docs.docker.com/engine/network/#dns-services)
 
 변경 전.
 ```nginx
@@ -47,12 +47,12 @@ location /api/ {
 }
 ```
 
-- `resolver 127.0.0.11` : Docker 내장 DNS 서버를 명시적으로 지정
-- `set $upstream` : 변수를 사용하여 요청 시점에 DNS resolve
-- `valid=30s` : DNS 캐시 TTL을 30초로 설정하여 컨테이너 재시작 시에도 대응
+- `resolver 127.0.0.11`: Docker 내장 DNS 서버를 명시적으로 지정
+- `set $upstream`: 변수를 사용하여 요청 시점에 DNS resolve
+- `valid=30s`: DNS 캐시 TTL을 30초로 설정하여 컨테이너 재시작 시에도 대응
 
 ### 깨달음
-백엔드에서 Eureka나 Kubernetes의 서비스 디스커버리에 익숙해져 있으면, 모든 네트워크 컴포넌트가 동적으로 서비스를 찾아줄 것이라 착각하기 쉽다. 하지만 Nginx 같은 리버스 프록시는 기본적으로 시작 시점에 DNS를 확정짓는다. MSA에서는 백엔드 코드 바깥의 인프라 — 리버스 프록시, 로드밸런서, DNS — 도 요청 경로의 일부이기 때문에, 각 컴포넌트가 서비스를 언제, 어떻게 찾는지 파악하고 있어야 장애 원인을 빠르게 추적할 수 있다.
+백엔드에서 Eureka나 Kubernetes의 서비스 디스커버리에 익숙해져 있으면, 모든 네트워크 컴포넌트가 동적으로 서비스를 찾아줄 것이라 착각하기 쉽다. 하지만 Nginx 같은 리버스 프록시는 기본적으로 시작 시점에 DNS를 확정짓는다. MSA에서는 백엔드 코드 바깥의 인프라: 리버스 프록시, 로드밸런서, DNS: 도 요청 경로의 일부이기 때문에, 각 컴포넌트가 서비스를 언제, 어떻게 찾는지 파악하고 있어야 장애 원인을 빠르게 추적할 수 있다.
 
 ---
 
@@ -65,11 +65,11 @@ Bind for 0.0.0.0:3000 failed: port is already allocated
 ```
 
 ### 파악 + 근거
-`lsof -i :3000` 명령어로 확인한 결과, 로컬에서 `npm start`로 실행 중인 React 개발 서버(PID 55396)가 이미 3000 포트를 점유하고 있었다.
+`lsof -i:3000` 명령어로 확인한 결과, 로컬에서 `npm start`로 실행 중인 React 개발 서버(PID 55396)가 이미 3000 포트를 점유하고 있었다.
 
 TCP/IP에서 하나의 포트는 하나의 프로세스만 바인딩할 수 있다(POSIX 소켓 API의 `bind()` 시스템 콜 제약). Docker 컨테이너가 호스트의 포트에 바인딩할 때도 동일한 제약이 적용된다.
 > *"If the host port is already in use, Docker will fail to start the container."*
-> — [Docker Docs: Published ports](https://docs.docker.com/engine/network/#published-ports)
+> 참고: [Docker Docs: Published ports](https://docs.docker.com/engine/network/#published-ports)
 
 ### 해결 + 근거
 두 가지 선택지가 있었다.
@@ -101,7 +101,7 @@ Uncaught (in promise) TypeError: t.sort is not a function at App.js:39
 ### 파악 + 근거
 `App.js`에서 `/sell/all` API 응답에 바로 `.sort()`를 호출하는데, 백엔드가 아직 기동되지 않은 상태에서는 정상적인 배열 대신 에러 객체나 Spring의 Whitelabel Error Page(HTML)가 반환된다. JavaScript의 `.sort()`는 `Array.prototype`에만 존재하므로 응답이 배열이 아니면 `TypeError`가 발생한다.
 > *"The sort() method sorts the elements of an array in place. It is not a function on plain objects."*
-> — [MDN: Array.prototype.sort()](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/sort)
+> 참고: [MDN: Array.prototype.sort()](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/sort)
 
 이 에러의 직접적인 원인은 프론트엔드 코드의 방어 로직 부재이지만, 근본적인 원인은 백엔드 API의 응답 형태가 통일되어 있지 않다는 것이다.
 
@@ -168,7 +168,7 @@ const api = {
   }
 };
 
-// 사용처 — API마다 파싱 로직을 다르게 짤 필요가 없어진다
+// 사용처: API마다 파싱 로직을 다르게 짤 필요가 없어진다
 const products = await api.get('/sell/all');  // 항상 배열이 보장됨
 ```
 
@@ -222,14 +222,14 @@ RFC 6455 (The WebSocket Protocol)에 따르면, 클라이언트는 HTTP 요청�
 
 Nginx 공식 문서에서도 WebSocket 프록시 시 Upgrade 헤더 설정을 필수로 명시하고 있다.
 > *"For a WebSocket connection, the Upgrade and Connection headers need to be set explicitly."*
-> — [Nginx Docs: WebSocket proxying](https://nginx.org/en/docs/http/websocket.html)
+> 참고: [Nginx Docs: WebSocket proxying](https://nginx.org/en/docs/http/websocket.html)
 
 #### (2) Spring Cloud Gateway의 WebSocket 라우팅 프로토콜 오류
 
 API Gateway(`application.yml`)에서 WebSocket 경로를 일반 HTTP와 동일한 `lb://`로 라우팅하고 있었다. Spring Cloud Gateway에서 WebSocket을 라우팅하려면 `lb:ws://` 스킴을 사용해야 한다.
 
 > *"To enable websocket routing, add the `lb:ws://` or `lb:wss://` scheme to the uri."*
-> — [Spring Cloud Gateway Docs: Websocket Routing Filter](https://docs.spring.io/spring-cloud-gateway/reference/spring-cloud-gateway/configuration.html)
+> 참고: [Spring Cloud Gateway Docs: Websocket Routing Filter](https://docs.spring.io/spring-cloud-gateway/reference/spring-cloud-gateway/configuration.html)
 
 백엔드에서 WebSocket 엔드포인트(`@EnableWebSocketMessageBroker`, STOMP 브로커)를 구현할 때는 정상 동작했기 때문에 코드에 문제가 없다고 판단했다. 하지만 Gateway 라우팅 설정에서 HTTP와 WebSocket을 동일하게 취급한 것이 문제였다. REST API와 달리 WebSocket은 프로토콜 자체가 다르기 때문에, Gateway에서도 별도의 스킴으로 라우팅해야 한다.
 
@@ -237,7 +237,7 @@ API Gateway(`application.yml`)에서 WebSocket 경로를 일반 HTTP와 동일�
 
 포트를 3000 → 3002로 변경했지만, API Gateway의 CORS 설정에는 `localhost:3000`만 등록되어 있었다. 브라우저의 동일 출처 정책(Same-Origin Policy)에 따라 포트 번호가 다르면 다른 Origin으로 간주된다.
 > *"Two URLs have the same origin if the protocol, port, and host are the same for both."*
-> — [MDN: Same-Origin Policy](https://developer.mozilla.org/en-US/docs/Web/Security/Same-origin_policy)
+> 참고: [MDN: Same-Origin Policy](https://developer.mozilla.org/en-US/docs/Web/Security/Same-origin_policy)
 
 ### 해결 + 근거
 
@@ -254,9 +254,9 @@ location /ws/ {
     proxy_set_header X-Real-IP $remote_addr;
 }
 ```
-- `proxy_http_version 1.1` : WebSocket은 HTTP/1.1의 Upgrade 메커니즘 기반
-- `Upgrade $http_upgrade` : 클라이언트의 프로토콜 업그레이드 요청을 백엔드로 전달
-- `Connection "upgrade"` : 커넥션 업그레이드 유지
+- `proxy_http_version 1.1`: WebSocket은 HTTP/1.1의 Upgrade 메커니즘 기반
+- `Upgrade $http_upgrade`: 클라이언트의 프로토콜 업그레이드 요청을 백엔드로 전달
+- `Connection "upgrade"`: 커넥션 업그레이드 유지
 
 Spring Cloud Gateway WebSocket 라우트 분리.
 ```yaml
@@ -312,7 +312,7 @@ allowedOrigins.
 
 핵심은 WebSocket은 REST와 프로토콜 자체가 다르다는 점이다. REST는 요청-응답 후 연결이 끊어지기 때문에 중간 프록시가 단순히 HTTP를 전달하면 되지만, WebSocket은 최초 HTTP 핸드셰이크 → 프로토콜 업그레이드 → 지속 연결이라는 과정을 거치므로, 경로상의 모든 레이어가 이 과정을 명시적으로 지원해야 한다.
 
-MSA에서 백엔드 코드가 정상이더라도, 요청이 클라이언트에서 서비스까지 도달하는 전체 네트워크 경로를 이해하지 못하면 장애 원인을 찾을 수 없다. 백엔드 개발자라도 배포 인프라의 동작 방식 — 특히 프록시가 프로토콜별로 어떻게 동작하는지 — 까지 파악하고 있어야 안정적인 서비스 운영이 가능하다.
+MSA에서 백엔드 코드가 정상이더라도, 요청이 클라이언트에서 서비스까지 도달하는 전체 네트워크 경로를 이해하지 못하면 장애 원인을 찾을 수 없다. 백엔드 개발자라도 배포 인프라의 동작 방식: 특히 프록시가 프로토콜별로 어떻게 동작하는지: 까지 파악하고 있어야 안정적인 서비스 운영이 가능하다.
 
 ---
 

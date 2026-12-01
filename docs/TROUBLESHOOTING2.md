@@ -63,7 +63,7 @@ location /search/ {     # ← trailing slash
 
 Nginx 공식 문서에서 이 동작을 설명하고 있다.
 > *"If a location is defined by a prefix string that ends with the slash character, and requests are processed by proxy_pass, then the special processing is performed. In response to a request with URI equal to this string, but without the trailing slash, a permanent redirect with the code 301 will be returned."*
-> — [Nginx Docs: location](https://nginx.org/en/docs/http/ngx_http_core_module.html#location)
+> 참고: [Nginx Docs: location](https://nginx.org/en/docs/http/ngx_http_core_module.html#location)
 
 이 문제가 특히 찾기 어려웠던 이유는, 다른 API들(`/sell/all`, `/order/all`)은 정상 동작했기 때문이다. 이들은 경로에 하위 path가 있어서 `location /sell/`에 매칭됐지만, `/search?keyword=...`는 쿼리 파라미터만 있고 하위 path가 없어서 매칭에 실패한 것이다.
 
@@ -77,7 +77,7 @@ Nginx 공식 문서에서 이 동작을 설명하고 있다.
 location /search/ { ... }
 
 # 변경 후
-location /search { ... }   # trailing slash 없이 — /search?keyword=... 도 매칭
+location /search { ... }   # trailing slash 없이: /search?keyword=... 도 매칭
 ```
 
 2. absolute_redirect off 추가.
@@ -134,11 +134,11 @@ curl -s http://eureka:eureka@localhost:8761/eureka/apps | grep '<name>'
 
 ### 해결 + 근거
 
-근본 해결은 어렵다 — Eureka 기반 서비스 디스커버리의 구조적 특성이기 때문이다. 대신 다음과 같이 대응했다.
+근본 해결은 어렵다: Eureka 기반 서비스 디스커버리의 구조적 특성이기 때문이다. 대신 다음과 같이 대응했다.
 
-1. 재배포 후 1~2분 대기 — Eureka 등록이 완료될 때까지 기다림
-2. Eureka 등록 상태를 확인한 뒤 테스트 — 모든 서비스가 등록된 것을 확인하고 브라우저 새로고침
-3. 프론트엔드에 방어 코드 추가 — API 응답이 비정상일 때 `Array.isArray()` 검사 등으로 크래시 방지
+1. 재배포 후 1~2분 대기: Eureka 등록이 완료될 때까지 기다림
+2. Eureka 등록 상태를 확인한 뒤 테스트: 모든 서비스가 등록된 것을 확인하고 브라우저 새로고침
+3. 프론트엔드에 방어 코드 추가: API 응답이 비정상일 때 `Array.isArray()` 검사 등으로 크래시 방지
 
 ### 깨달음
 
@@ -164,7 +164,7 @@ search-service는 기동 시점에 Elasticsearch에 연결하여 인덱스 존�
 
 Docker Compose에서 `depends_on: elasticsearch`를 설정해두었지만, 이는 Elasticsearch 컨테이너의 시작 순서만 보장할 뿐 Elasticsearch가 실제로 요청을 받을 수 있는 상태인지는 보장하지 않는다. Elasticsearch는 JVM 기반으로 시작하는 데 수십 초가 걸리는데, search-service가 그보다 먼저 기동을 시작하면 연결에 실패한다.
 
-이것은 Troubleshooting 1의 "Nginx upstream resolve 실패"와 동일한 패턴이다 — "시작됨"과 "준비됨"은 다르다.
+이것은 Troubleshooting 1의 "Nginx upstream resolve 실패"와 동일한 패턴이다: "시작됨"과 "준비됨"은 다르다.
 
 ### 해결 + 근거
 
@@ -299,7 +299,7 @@ Elasticsearch를 사용할 때 쿼리 타입 선택이 검색 품질에 직접�
 SearchBar 프론트엔드 코드에서 `onChange` 이벤트(타이핑할 때마다 발생)에 검색 API를 호출하고 있었고, 백엔드의 `search()` 메서드가 API 호출 시마다 검색 로그를 저장하고 있었다.
 
 ```java
-// 문제가 된 코드 — 모든 호출에서 로그 저장
+// 문제가 된 코드: 모든 호출에서 로그 저장
 public List<SearchDocument> search(String keyword, String userId) {
     SearchLog searchLog = new SearchLog();
     searchLog.setKeyword(keyword);
@@ -315,13 +315,13 @@ public List<SearchDocument> search(String keyword, String userId) {
 자동완성과 검색을 별도 엔드포인트로 분리.
 
 ```java
-// 자동완성 — 로그 저장 없이 ES 조회만
+// 자동완성: 로그 저장 없이 ES 조회만
 @GetMapping("/suggest")
 public List<SearchDocument> suggest(@RequestParam String keyword) {
     return searchService.search(keyword);  // 로그 저장 안 함
 }
 
-// 검색 버튼 클릭 — 로그 저장 + 랭킹 갱신
+// 검색 버튼 클릭: 로그 저장 + 랭킹 갱신
 @GetMapping
 public List<SearchDocument> search(@RequestParam String keyword, ...) {
     return searchService.searchAndLog(keyword, userId);  // 로그 저장
@@ -377,8 +377,8 @@ rankings.sort((a, b) -> {
 
 ## 최종 정리
 
-이번 트러블슈팅에서 공통적으로 느낀 것은, 문제의 원인이 내가 작성한 코드가 아닌 인프라 레이어에 있는 경우가 많다는 점이다. Nginx 리다이렉트, Eureka 캐시 갱신 지연, Elasticsearch 기동 순서, Kafka 세션 충돌 — 이 모든 문제는 애플리케이션 코드만 보면 원인을 찾을 수 없다.
+이번 트러블슈팅에서 공통적으로 느낀 것은, 문제의 원인이 내가 작성한 코드가 아닌 인프라 레이어에 있는 경우가 많다는 점이다. Nginx 리다이렉트, Eureka 캐시 갱신 지연, Elasticsearch 기동 순서, Kafka 세션 충돌: 이 모든 문제는 애플리케이션 코드만 보면 원인을 찾을 수 없다.
 
-MSA 환경에서 백엔드 개발자가 코드만 잘 짜는 것으로는 부족하다. 서비스가 실제로 사용자에게 도달하기까지의 전체 경로 — 브라우저 → Nginx → API Gateway → Eureka → 백엔드 서비스 → DB/ES/Kafka — 를 이해하고, 각 레이어에서 발생할 수 있는 문제를 디버깅할 수 있어야 한다.
+MSA 환경에서 백엔드 개발자가 코드만 잘 짜는 것으로는 부족하다. 서비스가 실제로 사용자에게 도달하기까지의 전체 경로: 브라우저 → Nginx → API Gateway → Eureka → 백엔드 서비스 → DB/ES/Kafka: 를 이해하고, 각 레이어에서 발생할 수 있는 문제를 디버깅할 수 있어야 한다.
 
 가장 큰 교훈: "안 된다"고 느꼈을 때, 코드를 수정하기 전에 `curl -v`로 실제 HTTP 응답을 먼저 확인하자. 대부분의 시간 낭비는 원인을 잘못 짚고 코드를 수정하는 데서 발생했다.

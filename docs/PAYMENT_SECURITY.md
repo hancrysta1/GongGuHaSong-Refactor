@@ -4,10 +4,10 @@
 
 공구하송의 결제 시스템은 포인트 결제와 카드 결제 두 가지 수단을 지원한다. 이 문서에서는 결제 시스템의 보안 설계를 다음 순서로 정리한다.
 
-1. 보호 대상 — payment_db에 뭐가 저장되고, 왜 격리해야 하는지
-2. DB 접근 권한 — 서비스별 계정 분리로 어떻게 격리했는지
-3. PG사 연동 — 카드번호를 왜 직접 저장하면 안 되는지
-4. HMAC 서명 — 결제 데이터 위변조를 어떻게 방지하는지
+1. 보호 대상: payment_db에 뭐가 저장되고, 왜 격리해야 하는지
+2. DB 접근 권한: 서비스별 계정 분리로 어떻게 격리했는지
+3. PG사 연동: 카드번호를 왜 직접 저장하면 안 되는지
+4. HMAC 서명: 결제 데이터 위변조를 어떻게 방지하는지
 
 ---
 
@@ -23,12 +23,12 @@
 
 cards 테이블의 카드번호 + 소유자명은 개인정보보호법상 민감정보에 해당한다. 현재는 Mock PG라 평문 저장하지만, API 응답에서는 `****-****-****-1234`로 마스킹하여 반환한다.
 
-### 서비스별 DB 계정 분리 — 적용 완료
+### 서비스별 DB 계정 분리: 적용 완료
 
 MySQL과 MongoDB 모두 서비스별 전용 계정을 생성하여, 각 서비스가 자기 DB에만 접근 가능하도록 분리했다.
 
-- MySQL: `payment_user`(payment_db만), `point_user`(point_db만) — `mysql-init.sql`로 자동 생성.
-- MongoDB: `member_user`, `product_user`, `order_user`, `search_user` — `mongo-init.js`로 자동 생성.
+- MySQL: `payment_user`(payment_db만), `point_user`(point_db만): `mysql-init.sql`로 자동 생성.
+- MongoDB: `member_user`, `product_user`, `order_user`, `search_user`: `mongo-init.js`로 자동 생성.
 
 search-service가 해킹되어도 `search_user` 계정으로는 payment_db의 카드 정보에 접근 불가능하다.
 
@@ -41,7 +41,7 @@ search-service가 해킹되어도 `search_user` 계정으로는 payment_db의 �
 실무에서는 카드번호를 서비스 서버에 직접 저장하지 않는다. PG사(Payment Gateway)가 카드 정보의 저장과 암호화를 전담한다.
 
 ```
-[ 실제 결제 흐름 — PG사 연동 ]
+[ 실제 결제 흐름: PG사 연동 ]
 
 1. 프론트엔드 → PG사 SDK (카드번호 입력)
    ※ 카드번호가 우리 서버를 거치지 않음
@@ -59,18 +59,18 @@ search-service가 해킹되어도 `search_user` 계정으로는 payment_db의 �
 
 카드번호는 PG사 서버에만 존재하고, 우리 서버에는 빌링키(토큰)만 저장된다. 이렇게 하면.
 
-- PCI-DSS 인증이 필요 없다 — 카드번호를 보관하지 않으므로 PCI-DSS 의무 대상에서 제외
-- 카드번호 유출 위험이 없다 — 서버가 해킹되어도 빌링키만 노출되며, 빌링키만으로는 결제 불가 (PG사의 API Key가 추가로 필요)
+- PCI-DSS 인증이 필요 없다: 카드번호를 보관하지 않으므로 PCI-DSS 의무 대상에서 제외
+- 카드번호 유출 위험이 없다: 서버가 해킹되어도 빌링키만 노출되며, 빌링키만으로는 결제 불가 (PG사의 API Key가 추가로 필요)
 
 > *"결제대행사(PG)를 이용하는 가맹점은 카드정보를 직접 처리하지 않으므로 PCI-DSS 인증 의무가 면제된다."*
-> — 금융감독원 전자금융 감독 규정
+> 출처: 금융감독원 전자금융 감독 규정
 
 ### 이 프로젝트에서의 접근
 
 이 프로젝트에서는 PG사 연동 없이 결제 흐름을 시뮬레이션하기 위해 카드사 API를 모킹(mocking)했다. 카드번호를 DB에 저장하고 있지만, 이는 PG사 없이 결제 프로세스를 구현하기 위한 포트폴리오 목적이며, 실제 운영 환경에서는 반드시 PG사(토스페이먼츠, NHN KCP 등)를 연동해야 한다.
 
 ```
-[ 현재 구현 — Mock ]
+[ 현재 구현: Mock ]
 프론트엔드 → 우리 서버 → Mock 카드사 API (CardService.getMockCardInfo())
                        → MySQL(payment_db.cards)에 카드번호 저장
 
@@ -175,7 +175,7 @@ Body.
 ```
 
 - Secret Key는 서버에서만 사용 (프론트엔드에 노출 금지)
-- amount를 서버에서 다시 검증 — 프론트엔드에서 올라온 금액과 DB의 주문 금액을 비교
+- amount를 서버에서 다시 검증: 프론트엔드에서 올라온 금액과 DB의 주문 금액을 비교
 - HTTPS 통신으로 전송 구간 암호화
 
 ### 이 프로젝트에서의 적용
@@ -183,7 +183,7 @@ Body.
 PG사 연동은 Mock이지만, HMAC 서명 검증 로직 자체는 구현했다. 결제 요청 시 orderId + amount로 서명을 생성하고, 검증에 통과해야만 결제가 진행된다.
 
 ```java
-// HmacService.java — HMAC-SHA256 서명 생성/검증
+// HmacService.java: HMAC-SHA256 서명 생성/검증
 public String sign(String orderId, int amount) {
     String data = orderId + ":" + amount;
     Mac mac = Mac.getInstance("HmacSHA256");
@@ -198,7 +198,7 @@ public boolean verify(String orderId, int amount, String signature) {
 ```
 
 ```java
-// PaymentService.createPayment() — 결제 전 HMAC 검증
+// PaymentService.createPayment(): 결제 전 HMAC 검증
 String signature = hmacService.sign(orderId, totalAmount);
 if (!hmacService.verify(orderId, totalAmount, signature)) {
     throw new ResponseStatusException(BAD_REQUEST, "결제 데이터 위변조 감지");
@@ -211,7 +211,7 @@ if (!hmacService.verify(orderId, totalAmount, signature)) {
 
 ---
 
-## 5. 계정 분리 상세 — MySQL / MongoDB 각각의 적용 방법
+## 5. 계정 분리 상세: MySQL / MongoDB 각각의 적용 방법
 
 보호 대상과 분리 이유는 2장에서 다뤘다. 여기서는 MySQL과 MongoDB 각각에서 구체적으로 어떻게 적용했는지를 정리한다.
 
@@ -223,7 +223,7 @@ if (!hmacService.verify(orderId, totalAmount, signature)) {
 
 이 프로젝트에서는 Polyglot Persistence(MongoDB + MySQL)를 적용했으므로, DB 종류에 따라 계정 생성 방식이 다르다.
 
-#### MySQL (payment-service, point-service — 금전 도메인)
+#### MySQL (payment-service, point-service: 금전 도메인)
 
 MySQL에서는 `CREATE USER` + `GRANT`로 계정을 생성하고 특정 DB에만 권한을 부여한다.
 
@@ -251,12 +251,12 @@ spring:
     password: payment-secret
 ```
 
-#### MongoDB (member, product, order, search — 비금전 도메인)
+#### MongoDB (member, product, order, search: 비금전 도메인)
 
 MongoDB에서는 `db.createUser()`로 database별 사용자를 생성한다.
 
 ```javascript
-// mongo-init.js — 컨테이너 최초 기동 시 자동 실행
+// mongo-init.js: 컨테이너 최초 기동 시 자동 실행
 db = db.getSiblingDB('member-db');
 db.createUser({
   user: "member_user",
@@ -277,7 +277,7 @@ Docker Compose에서 `/docker-entrypoint-initdb.d/` 경로에 이 스크립트�
 카드 정보는 결제 데이터 중에서도 특히 민감하다. payment-db 안에서도 cards 테이블에 대한 접근을 더 세밀하게 제어할 수 있다.
 
 ```javascript
-// 카드 조회 전용 역할 — 읽기만 가능, 삭제/수정 불가
+// 카드 조회 전용 역할: 읽기만 가능, 삭제/수정 불가
 db.createRole({
   role: "cardReadOnly",
   privileges: [{
@@ -287,7 +287,7 @@ db.createRole({
   roles: []
 });
 
-// 결제 처리 역할 — 카드 정보 읽기 + 결제 내역 쓰기
+// 결제 처리 역할: 카드 정보 읽기 + 결제 내역 쓰기
 db.createRole({
   role: "paymentProcessor",
   privileges: [
@@ -303,7 +303,7 @@ db.createRole({
   roles: []
 });
 
-// 카드 등록/삭제 역할 — 관리자용
+// 카드 등록/삭제 역할: 관리자용
 db.createRole({
   role: "cardAdmin",
   privileges: [{
@@ -346,7 +346,7 @@ DB 관리자           FULL            FULL              FULL
 추가로 적용하면 더 강화되는 부분.
 
 ```yaml
-# docker-compose.yml — MongoDB 인증 활성화
+# docker-compose.yml: MongoDB 인증 활성화
 mongodb.
   image: mongo:5.0
   environment.
@@ -355,7 +355,7 @@ mongodb.
   volumes.
     - ./mongo-init.js:/docker-entrypoint-initdb.d/init.js
 
-# mongo-init.js — 서비스별 사용자 생성
+# mongo-init.js: 서비스별 사용자 생성
 db = db.getSiblingDB('payment-db');
 db.createUser({
   user: 'payment-user',
@@ -380,7 +380,7 @@ spring.
 
 | 레이어 | 현재 상태 | 추가 적용 가능 |
 |--------|-----------|-----------------|
-| 카드번호 보관 | Mock — DB에 평문 저장 | PG사 연동, 빌링키만 저장 |
+| 카드번호 보관 | Mock: DB에 평문 저장 | PG사 연동, 빌링키만 저장 |
 | 결제 통신 암호화 | HMAC-SHA256 서명 적용 (위변조 검증) | + HTTPS 적용 시 전 구간 암호화 |
 | 금액 위변조 방지 | 서버에서 금액 재계산 (적용됨) | + PG사 금액 검증 이중 확인 |
 | DB 격리 | MySQL + MongoDB 서비스별 계정 분리 (적용됨) | 완전 격리 |
@@ -389,13 +389,13 @@ spring.
 
 ### 현재 프로젝트에서 적용된 것
 
-1. Polyglot Persistence — 금전 도메인(point, payment)은 MongoDB → MySQL로 리팩토링 완료. ACID 트랜잭션 네이티브 지원
-2. SAGA 보상 트랜잭션 + CompensationOutbox — 결제 실패 시 포인트/카드 자동 롤백 (결제 3초 타임아웃 + 부하로 자연 실패를 유도해 검증, 유실률 90.4% → 0%)
-3. 동시성 제어 — `@Transactional` + `SELECT FOR UPDATE` 비관적 락 (마이너스 잔액 0건)
-4. API 기반 데이터 접근 — 서비스 간 직접 DB 접근 없음 (REST, Kafka)
-5. 카드번호 마스킹 — API 응답에서 `---1234` 형태로 반환
-6. 금액 서버 재계산 — 프론트엔드 금액 조작 방지
-7. 카드 한도 검증 — 결제 시 잔여 한도 확인, 동시 결제 시에도 한도 초과 차단
+1. Polyglot Persistence: 금전 도메인(point, payment)은 MongoDB → MySQL로 리팩토링 완료. ACID 트랜잭션 네이티브 지원
+2. SAGA 보상 트랜잭션 + CompensationOutbox: 결제 실패 시 포인트/카드 자동 롤백 (결제 3초 타임아웃 + 부하로 자연 실패를 유도해 검증, 유실률 90.4% → 0%)
+3. 동시성 제어: `@Transactional` + `SELECT FOR UPDATE` 비관적 락 (마이너스 잔액 0건)
+4. API 기반 데이터 접근: 서비스 간 직접 DB 접근 없음 (REST, Kafka)
+5. 카드번호 마스킹: API 응답에서 `---1234` 형태로 반환
+6. 금액 서버 재계산: 프론트엔드 금액 조작 방지
+7. 카드 한도 검증: 결제 시 잔여 한도 확인, 동시 결제 시에도 한도 초과 차단
 
 ### 적용한 것 / 미적용
 

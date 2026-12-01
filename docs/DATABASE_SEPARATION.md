@@ -43,10 +43,10 @@ MongoDB 인스턴스
 
 ### 적용 근거
 
-1. MSA의 핵심 원칙 — Database per Service 패턴
+1. MSA의 핵심 원칙: Database per Service 패턴
 
 > *"Each service has its own private database. Any other service that needs that data must use the first service's API."*
-> — Chris Richardson, Microservices Patterns (Manning, 2018)
+> 출처: Chris Richardson, Microservices Patterns (Manning, 2018)
 
 마이크로서비스의 핵심 가치는 서비스 간 독립적 배포와 확장이다. DB를 공유하면 스키마 변경 시 모든 서비스를 함께 수정해야 하므로, 독립적 배포가 불가능해진다.
 
@@ -62,7 +62,7 @@ DB를 분리하면 blast radius(영향 범위)가 해당 서비스로 한정된�
 
 향후 특정 서비스의 트래픽이 증가하면 해당 서비스의 DB만 독립적으로 스케일업(replica set, sharding)할 수 있다. DB가 공유되어 있으면 전체를 함께 스케일링해야 한다.
 
-### Polyglot Persistence — 서비스 특성에 맞는 DB 선택 (업데이트)
+### Polyglot Persistence: 서비스 특성에 맞는 DB 선택 (업데이트)
 
 초기에는 전 서비스 MongoDB 논리적 분리였으나, 동시성 문제를 해결하면서 금전 도메인은 RDBMS가 적합하다는 걸 체감하여 point-service와 payment-service를 MySQL로 리팩토링했다.
 
@@ -84,11 +84,11 @@ DB를 분리하면 blast radius(영향 범위)가 해당 서비스로 한정된�
 DB가 분리되면 서비스 간 데이터 접근은 반드시 API를 통해야 한다.
 
 ```
-[ DB 공유 시 — 안티패턴 ]
+[ DB 공유 시: 안티패턴 ]
 order-service → MongoDB(sm).member 컬렉션 직접 조회
 → member-service 스키마 변경 시 order-service도 수정 필요
 
-[ DB 분리 후 — 올바른 패턴 ]
+[ DB 분리 후: 올바른 패턴 ]
 order-service → REST → member-service → MongoDB(member-db)
 → member-service의 API만 유지하면 내부 스키마는 자유롭게 변경 가능
 ```
@@ -100,7 +100,8 @@ order-service → REST → member-service → MongoDB(member-db)
 | payment → point | REST | 포인트 조회/차감/환불 |
 | order → product | Feign (REST) | 재고 조회/차감 |
 | member → point | RestTemplate | 회원가입 시 포인트 부여 |
-| order → payment/point/search | Kafka | 주문 이벤트 전파 |
+| order → product/search | Kafka (`order-events`) | 재고 캐시/랭킹 갱신 |
+| payment → point | Kafka (`point-earn-events`) | 적립 예정/확정/취소 (PENDING/CONFIRM/CANCEL) |
 
 모든 서비스 간 데이터 접근이 API를 통해 이루어지고 있으며, DB 직접 접근은 없다.
 

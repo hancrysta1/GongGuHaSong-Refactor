@@ -6,7 +6,7 @@
 
 ---
 
-## 2. Elasticsearch + Nori — 한국어 검색의 문제
+## 2. Elasticsearch + Nori: 한국어 검색의 문제
 
 ### 왜 Elasticsearch인가
 
@@ -34,7 +34,7 @@ Nori 분석: ["컴퓨터", "공학", "과", "과잠", "공동", "구매"]
 ### 적용 방법
 
 ```java
-// SearchDocument.java — Elasticsearch 인덱스 매핑
+// SearchDocument.java: Elasticsearch 인덱스 매핑
 @Document(indexName = "products")
 public class SearchDocument {
     @Id
@@ -53,7 +53,7 @@ public class SearchDocument {
 ```
 
 ```yaml
-# docker-compose.yml — Nori 플러그인 설치
+# docker-compose.yml: Nori 플러그인 설치
 elasticsearch.
   build.
     dockerfile_inline: |
@@ -66,11 +66,11 @@ elasticsearch.
 초기에 검색 로직을 `contains()`(와일드카드)로 구현했는데, 띄어쓰기 포함 검색어에서 500 에러가 발생했다.
 
 ```java
-// Before — 500 에러 발생
+// Before: 500 에러 발생
 Criteria criteria = new Criteria("title").contains(keyword);
 // "과잠 맞춤" → 와일드카드 쿼리 → Nori 분석기와 충돌
 
-// After — 정상 동작
+// After: 정상 동작
 Criteria criteria = new Criteria("title").matches(keyword);
 // "과잠 맞춤" → match 쿼리 → Nori가 분석한 토큰과 매칭
 ```
@@ -79,7 +79,7 @@ Criteria criteria = new Criteria("title").matches(keyword);
 
 ---
 
-## 3. 역인덱스(Inverted Index) — Elasticsearch의 핵심 자료구조
+## 3. 역인덱스(Inverted Index): Elasticsearch의 핵심 자료구조
 
 Elasticsearch가 빠른 이유는 역인덱스 때문이다.
 
@@ -156,7 +156,7 @@ public void handleProductEvent(ProductEvent event) {
 
 ---
 
-## 5. 실시간 랭킹 — 이벤트 드리븐 + 폴링 하이브리드
+## 5. 실시간 랭킹: 이벤트 드리븐 + 폴링 하이브리드
 
 ### 랭킹 점수 계산
 
@@ -258,10 +258,10 @@ Redis 캐시는 REST API로 직접 랭킹을 조회하는 경우의 부하를 �
 동점인 키워드의 순위가 매번 바뀌는 문제가 있었다. 정렬 기준을 다단계로 개선.
 
 ```java
-// Before — 동점 시 순위 불안정
+// Before: 동점 시 순위 불안정
 rankings.sort((a, b) -> Double.compare(b.getScore(), a.getScore()));
 
-// After — 안정 정렬
+// After: 안정 정렬
 rankings.sort((a, b) -> {
     int cmp = Double.compare(b.getScore(), a.getScore());          // 1차: 점수
     if (cmp != 0) return cmp;
