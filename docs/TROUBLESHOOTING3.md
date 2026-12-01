@@ -45,12 +45,12 @@ Docker Compose에서는 이런 자동 주입이 없어서 문제가 안 됐다.
 Pod spec에 `enableServiceLinks: false`를 추가하여 K8s의 Service 환경변수 자동 주입을 비활성화.
 
 ```yaml
-spec.
+spec:
   enableServiceLinks: false   # K8s Service 환경변수 자동 주입 차단
-  containers.
+  containers:
     - name: kafka
       image: confluentinc/cp-kafka:7.4.0
-      env.
+      env:
         - name: KAFKA_LISTENERS
           value: "PLAINTEXT://0.0.0.0:9092"
         - name: KAFKA_ADVERTISED_LISTENERS
@@ -132,14 +132,14 @@ Docker Compose에서는 `dockerfile_inline`으로 Nori 플러그인을 설치한
 
 ```yaml
 # Docker Compose — 커스텀 빌드로 Nori 설치
-elasticsearch.
-  build.
+elasticsearch:
+  build:
     dockerfile_inline: |
       FROM docker.elastic.co/elasticsearch/elasticsearch:7.17.10
       RUN elasticsearch-plugin install analysis-nori
 
 # K8s — 공식 이미지 그대로 (Nori 없음)
-containers.
+containers:
   - image: docker.elastic.co/elasticsearch/elasticsearch:7.17.10
 ```
 
@@ -148,7 +148,7 @@ containers.
 K8s에서도 Nori 플러그인이 설치된 커스텀 이미지를 사용하거나, initContainer로 플러그인을 설치.
 
 ```yaml
-initContainers.
+initContainers:
   - name: install-nori
     image: docker.elastic.co/elasticsearch/elasticsearch:7.17.10
     command: ["sh", "-c", "elasticsearch-plugin install analysis-nori"]
@@ -156,7 +156,7 @@ initContainers.
 
 또는 Docker Compose에서 빌드한 커스텀 이미지를 K8s에서 참조.
 ```yaml
-containers.
+containers:
   - image: gongguhasong-main-elasticsearch  # Docker Compose에서 빌드한 이미지
     imagePullPolicy: Never
 ```

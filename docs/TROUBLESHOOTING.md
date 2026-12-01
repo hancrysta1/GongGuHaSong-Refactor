@@ -54,7 +54,7 @@ location /api/ {
 - `valid=30s`: DNS 캐시 TTL을 30초로 설정하여 컨테이너 재시작 시에도 대응
 
 ### 깨달음
-백엔드에서 Eureka나 Kubernetes의 서비스 디스커버리에 익숙해져 있으면, 모든 네트워크 컴포넌트가 동적으로 서비스를 찾아줄 것이라 착각하기 쉽습니다. 하지만 Nginx 같은 리버스 프록시는 기본적으로 시작 시점에 DNS를 확정짓습니다. MSA에서는 백엔드 코드 바깥의 인프라: 리버스 프록시, 로드밸런서, DNS: 도 요청 경로의 일부이기 때문에, 각 컴포넌트가 서비스를 언제, 어떻게 찾는지 파악하고 있어야 장애 원인을 빠르게 추적할 수 있습니다.
+백엔드에서 Eureka나 Kubernetes의 서비스 디스커버리에 익숙해져 있으면, 모든 네트워크 컴포넌트가 동적으로 서비스를 찾아줄 것이라 착각하기 쉽습니다. 하지만 Nginx 같은 리버스 프록시는 기본적으로 시작 시점에 DNS를 확정짓습니다. MSA에서는 백엔드 코드 바깥의 인프라(리버스 프록시, 로드밸런서, DNS)도 요청 경로의 일부이기 때문에, 각 컴포넌트가 서비스를 언제, 어떻게 찾는지 파악하고 있어야 장애 원인을 빠르게 추적할 수 있습니다.
 
 ---
 
@@ -81,9 +81,9 @@ TCP/IP에서 하나의 포트는 하나의 프로세스만 바인딩할 수 있�
 개발 중에는 로컬 개발 서버(`npm start`)와 Docker 배포를 동시에 사용할 수 있는 환경이 편리하므로, Docker 포트를 `3002`로 변경하는 방식을 선택했습니다.
 
 ```yaml
-frontend.
+frontend:
   build: ./src/frontend
-  ports.
+  ports:
     - "3002:80"  # 호스트 3002 → 컨테이너 80(Nginx)
 ```
 
@@ -265,18 +265,18 @@ Spring Cloud Gateway WebSocket 라우트 분리.
 # 변경 전: HTTP와 WebSocket이 혼재
 - id: search-service
   uri: lb://search-service
-  predicates.
+  predicates:
     - Path=/search/, /ws/search/
 
 # 변경 후: HTTP와 WebSocket을 별도 라우트로 분리
 - id: search-service
   uri: lb://search-service
-  predicates.
+  predicates:
     - Path=/search/
 
 - id: search-service-ws
   uri: lb:ws://search-service
-  predicates.
+  predicates:
     - Path=/ws/search/
 ```
 
@@ -284,7 +284,7 @@ Spring Cloud Gateway WebSocket 라우트 분리.
 
 CORS 설정에 3002 포트 추가.
 ```yaml
-allowedOrigins.
+allowedOrigins:
   - "http://localhost:3000"
   - "http://localhost:3002"
 ```
@@ -314,7 +314,7 @@ allowedOrigins.
 
 핵심은 WebSocket은 REST와 프로토콜 자체가 다르다는 점입니다. REST는 요청-응답 후 연결이 끊어지기 때문에 중간 프록시가 단순히 HTTP를 전달하면 되지만, WebSocket은 최초 HTTP 핸드셰이크 → 프로토콜 업그레이드 → 지속 연결이라는 과정을 거치므로, 경로상의 모든 레이어가 이 과정을 명시적으로 지원해야 합니다.
 
-MSA에서 백엔드 코드가 정상이더라도, 요청이 클라이언트에서 서비스까지 도달하는 전체 네트워크 경로를 이해하지 못하면 장애 원인을 찾을 수 없습니다. 백엔드 개발자라도 배포 인프라의 동작 방식: 특히 프록시가 프로토콜별로 어떻게 동작하는지: 까지 파악하고 있어야 안정적인 서비스 운영이 가능합니다.
+MSA에서 백엔드 코드가 정상이더라도, 요청이 클라이언트에서 서비스까지 도달하는 전체 네트워크 경로를 이해하지 못하면 장애 원인을 찾을 수 없습니다. 백엔드 개발자라도 배포 인프라의 동작 방식, 특히 프록시가 프로토콜별로 어떻게 동작하는지까지 파악하고 있어야 안정적인 서비스 운영이 가능합니다.
 
 ---
 

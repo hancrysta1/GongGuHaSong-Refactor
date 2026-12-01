@@ -2,7 +2,7 @@
 
 ## 1. 목표
 
-공구하송에서 "지금 사람들이 뭘 찾고 있는지"를 실시간으로 보여주는 기능. 네이버 실검, 쿠팡 인기 검색어처럼 검색/주문 이벤트가 발생하면 즉시 랭킹에 반영되고, 접속 중인 모든 사용자에게 동시에 갱신되어야 합니다.
+공구하송에서 "지금 사람들이 뭘 찾고 있는지"를 실시간으로 보여주는 기능입니다. 네이버 실검, 쿠팡 인기 검색어처럼 검색/주문 이벤트가 발생하면 즉시 랭킹에 반영되고, 접속 중인 모든 사용자에게 동시에 갱신되어야 합니다.
 
 ---
 
@@ -22,7 +22,7 @@ Elasticsearch + Nori: "과잠" + "맞춤" + "제작" → 형태소 단위 분리
 
 ### Nori 형태소 분석기
 
-Elasticsearch에 내장된 한국어 분석기. 은전한닢(mecab-ko) 사전 기반으로.
+Elasticsearch에 내장된 한국어 분석기입니다. 은전한닢(mecab-ko) 사전을 기반으로 합니다.
 
 ```
 입력: "컴퓨터공학과 과잠 공동구매"
@@ -54,8 +54,8 @@ public class SearchDocument {
 
 ```yaml
 # docker-compose.yml: Nori 플러그인 설치
-elasticsearch.
-  build.
+elasticsearch:
+  build:
     dockerfile_inline: |
       FROM docker.elastic.co/elasticsearch/elasticsearch:7.17.10
       RUN elasticsearch-plugin install analysis-nori
@@ -251,11 +251,11 @@ public List<SearchRanking> calculateRankings() {
 }
 ```
 
-Redis 캐시는 REST API로 직접 랭킹을 조회하는 경우의 부하를 줄입니다. WebSocket 연결이 안 되는 클라이언트가 폴링으로 `/search/ranking`을 호출할 때 캐시된 결과를 반환. 이벤트가 발생하면 `calculateRankings()`가 캐시도 같이 갱신하므로, 캐시가 실시간성을 해치지 않습니다.
+Redis 캐시는 REST API로 직접 랭킹을 조회하는 경우의 부하를 줄입니다. WebSocket 연결이 안 되는 클라이언트가 폴링으로 `/search/ranking`을 호출할 때 캐시된 결과를 반환합니다. 이벤트가 발생하면 `calculateRankings()`가 캐시도 같이 갱신하므로, 캐시가 실시간성을 해치지 않습니다.
 
 ### 트러블슈팅: 랭킹 동점 불안정
 
-동점인 키워드의 순위가 매번 바뀌는 문제가 있었습니다. 정렬 기준을 다단계로 개선.
+동점인 키워드의 순위가 매번 바뀌는 문제가 있었습니다. 정렬 기준을 다단계로 개선했습니다.
 
 ```java
 // Before: 동점 시 순위 불안정
