@@ -362,7 +362,7 @@ t6: Outbox 스케줄러 재시도: 100P 회수 → 잔액 14,700P ✅
 
 이 과정에서 분산 환경에서 SAGA가 동작하는 방식을 이해하게 됐다. 모든 단계가 동시에 완벽히 맞아떨어지는 건 불가능하고, **최종적으로 맞아떨어지도록 설계**하는 것이었다.
 
-> **(갱신)** 이 장이 다루는 `POINT_EARN_REVOKE`(주문 확정 시 Kafka 적립을 사후 회수)는 이후 예정(PENDING)/확정(CONFIRM)/취소(CANCEL) 3단계 모델로 대체된 이전 버전이다(`CompensationService.java`의 `POINT_EARN_REVOKE` 케이스 주석 참고). 현재는 적립을 먼저 "예정"으로만 적재해두고 공구 성사 시 확정, 미달성 시 취소하므로, 여기서 설명한 "이미 적립된 걸 회수" 문제 자체가 발생하지 않는다. 다만 "동기 보상이 비동기 이벤트를 기다리지 않는다"는 원칙은 현재도 유지되지 않는다: `OutboxDispatchListener`가 `AFTER_COMMIT`에서 Kafka 발행 ack를 최대 5초 동기 대기하기 때문이다.
+> **(갱신)** 이 장이 다루는 `POINT_EARN_REVOKE`(주문 확정 시 Kafka 적립을 사후 회수)는 이후 예정(PENDING)/확정(CONFIRM)/취소(CANCEL) 3단계 모델로 대체된 이전 버전이다(`CompensationService.java`의 `POINT_EARN_REVOKE` 케이스 주석 참고). 현재는 적립을 먼저 "예정"으로만 적재해두고 공구 성사 시 확정, 미달성 시 취소하므로, 여기서 설명한 "이미 적립된 걸 회수" 문제 자체가 발생하지 않는다. 다만 "동기 보상이 비동기 이벤트를 기다리지 않는다"는 원칙은 현재도 유지되지 않는다. `OutboxDispatchListener`가 `AFTER_COMMIT`에서 Kafka 발행 ack를 최대 5초 동기 대기하기 때문이다.
 
 ---
 
@@ -1043,7 +1043,7 @@ SAGA가 "서버 내부 실패"를 해결한다면, 멱등성은 "클라이언트
 public void retryFailedCompensations() { ... }
 ```
 
-코드는 있는데 `@SpringBootApplication`에 **`@EnableScheduling`이 없었다.** Spring은 `@Scheduled`가 붙은 메서드를 스캔조차 하지 않으므로, 이 메서드는 배포 이후 한 번도 호출된 적이 없다. 예외도 로그도 남지 않는다: 아무 일도 일어나지 않을 뿐이다.
+코드는 있는데 `@SpringBootApplication`에 **`@EnableScheduling`이 없었다.** Spring은 `@Scheduled`가 붙은 메서드를 스캔조차 하지 않으므로, 이 메서드는 배포 이후 한 번도 호출된 적이 없다. 예외도 로그도 남지 않는다. 아무 일도 일어나지 않을 뿐이다.
 
 "Outbox가 트래픽이 줄어든 후 재시도해서 최종 유실 0건"이라는 설명이 코드상으로는 성립하지 않았던 셈이다. 어노테이션 한 줄을 추가하자 밀려 있던 행을 즉시 집어갔다.
 
@@ -1098,7 +1098,7 @@ public static String attemptScopedKey(String orderId, String attemptId, String t
 
 수정 후(적립 회수를 주문 단위로) 같은 주문을 장애 주입 100%로 3회 실패시킨 결과: 적립까지 들어온 잔액 10,100에서 **10,000 → 10,000 → 10,000**. 포인트 복구는 시도마다 다른 키(`{orderId}:85db38f0:POINT_RESTORE` 등 3건)로 매번 적용되고, 적립 회수(`{orderId}:POINT_EARN_REVOKE`)는 1차 시도에서 한 번만 적용됐다. 재고는 51에서 고정.
 
-`attemptId`는 `createPayment` 진입 시 한 번 생성하고, 즉시 보상과 Outbox 행이 **그 키를 그대로 공유**한다. 그래서 Outbox 행에는 키 컬럼(`compensation_key`)이 따로 있다: 재시도 시점에 키를 다시 만들면 시도 단위 키가 깨진다.
+`attemptId`는 `createPayment` 진입 시 한 번 생성하고, 즉시 보상과 Outbox 행이 **그 키를 그대로 공유**한다. 그래서 Outbox 행에는 키 컬럼(`compensation_key`)이 따로 있다. 재시도 시점에 키를 다시 만들면 시도 단위 키가 깨진다.
 
 ```java
 // PointService: 행 잠금을 먼저 잡고 키를 검사한다
@@ -1108,7 +1108,7 @@ if (isAlreadyApplied(idempotencyKey)) {
 }
 ```
 
-키 검사를 `SELECT FOR UPDATE` **뒤에** 두는 게 핵심이다. 같은 키의 중복 요청은 같은 `userId` 행을 두고 직렬화되므로, 잠금을 얻은 시점에는 앞선 요청이 남긴 이력이 이미 커밋돼 있다. `point_history.idempotency_key`의 유니크 제약이 최후 방어선이다: 검사를 빠져나가더라도 INSERT가 실패하면서 복구까지 함께 롤백된다.
+키 검사를 `SELECT FOR UPDATE` **뒤에** 두는 게 핵심이다. 같은 키의 중복 요청은 같은 `userId` 행을 두고 직렬화되므로, 잠금을 얻은 시점에는 앞선 요청이 남긴 이력이 이미 커밋돼 있다. `point_history.idempotency_key`의 유니크 제약이 최후 방어선이다. 검사를 빠져나가더라도 INSERT가 실패하면서 복구까지 함께 롤백된다.
 
 재고 복구도 같은 키를 문서의 `restoredKeys`에 남기고, `findAndModify` 조건(`restoredKeys ne key`)으로 이미 적용된 요청을 걸러낸다.
 
@@ -1151,7 +1151,7 @@ settlement/run 응답: duration=19219ms judged=1 refunded=500
 → 환불 1건당 평균 38.4ms, HikariPool 에러 0건, 포인트 미복구 0건
 ```
 
-500건을 한 스레드가 순차로 처리하는 건 전혀 문제가 없었다: 느릴 뿐, 커넥션 하나만 오래 쥐고 있을 뿐이다. 8번 스크립트의 장애는 처리 건수가 아니라 **같은 작업을 여러 스레드가 동시에 경쟁**할 때만 터진다.
+500건을 한 스레드가 순차로 처리하는 건 전혀 문제가 없었다. 느릴 뿐, 커넥션 하나만 오래 쥐고 있을 뿐이다. 8번 스크립트의 장애는 처리 건수가 아니라 **같은 작업을 여러 스레드가 동시에 경쟁**할 때만 터진다.
 
 ### 대조: 실시간 결제 vs 배치 타이밍 경쟁은 설계 의도대로 동작
 
@@ -1174,7 +1174,7 @@ unique 제약(판정 중복 방지) + CAS(`transitionStatus`, 상태 중복 전�
 
 1. **커넥션 점유 구간부터 분리**: `dispatchAfterCommit()`에 `@Async`를 적용해 커밋 스레드/커넥션이 즉시 반환되도록 한다. (이것만으로는 디스패치 자체가 여전히 순차다.)
 2. **그 다음에야 병렬화**: `runOnce()`의 환불 for문을 병렬화하는 건 1번을 먼저 하지 않으면 오히려 동시 트랜잭션 수만 늘려 풀 고갈을 앞당긴다.
-3. 멱등키가 타입별/결제별로 독립적이라, 병렬화 자체는 안전할 것으로 보인다: 다만 point-service 쪽 같은 유저 포인트 행에 대한 락 경합(지연이지 오류는 아님)은 감안해야 한다.
+3. 멱등키가 타입별/결제별로 독립적이라, 병렬화 자체는 안전할 것으로 보인다. 다만 point-service 쪽 같은 유저 포인트 행에 대한 락 경합(지연이지 오류는 아님)은 감안해야 한다.
 
 ---
 

@@ -136,7 +136,7 @@ curl -s http://eureka:eureka@localhost:8761/eureka/apps | grep '<name>'
 
 ### 해결 + 근거
 
-근본 해결은 어렵다: Eureka 기반 서비스 디스커버리의 구조적 특성이기 때문이다. 대신 다음과 같이 대응했다.
+근본 해결은 어렵다. Eureka 기반 서비스 디스커버리의 구조적 특성이기 때문이다. 대신 다음과 같이 대응했다.
 
 1. 재배포 후 1~2분 대기: Eureka 등록이 완료될 때까지 기다림
 2. Eureka 등록 상태를 확인한 뒤 테스트: 모든 서비스가 등록된 것을 확인하고 브라우저 새로고침
@@ -166,7 +166,7 @@ search-service는 기동 시점에 Elasticsearch에 연결하여 인덱스 존�
 
 Docker Compose에서 `depends_on: elasticsearch`를 설정해두었지만, 이는 Elasticsearch 컨테이너의 시작 순서만 보장할 뿐 Elasticsearch가 실제로 요청을 받을 수 있는 상태인지는 보장하지 않는다. Elasticsearch는 JVM 기반으로 시작하는 데 수십 초가 걸리는데, search-service가 그보다 먼저 기동을 시작하면 연결에 실패한다.
 
-이것은 Troubleshooting 1의 "Nginx upstream resolve 실패"와 동일한 패턴이다: "시작됨"과 "준비됨"은 다르다.
+이것은 Troubleshooting 1의 "Nginx upstream resolve 실패"와 동일한 패턴이다. "시작됨"과 "준비됨"은 다르다.
 
 ### 해결 + 근거
 
