@@ -92,7 +92,7 @@ GongGuHaSong/
 | 단계 | 흐름 | 방식 | 이유 |
 |------|------|------|------|
 | 재고 차감 | Order → Product | Feign 동기 | 재고 부족 시 즉시 거절 |
-| 후속 처리 | Order → Kafka → Search, Product | 비동기 팬아웃 | 랭킹/캐시 = 도메인 다름 (포인트 적립은 더 이상 이 경로가 아니다: 아래 참고) |
+| 후속 처리 | Order → Kafka → Search, Product | 비동기 팬아웃 | 랭킹/캐시 = 도메인 다름 (포인트 적립은 더 이상 이 경로가 아니다. 아래 참고) |
 | 결제 | 클라이언트 → Payment (SAGA) | REST 동기 | 포인트 차감/카드 결제/보상까지 오케스트레이터가 순서 제어 |
 
 
@@ -117,7 +117,7 @@ GongGuHaSong/
 | 같은 트랜잭션 | Outbox 적재: `POINT_EARN_PENDING` (적립 "예정"만) | 되돌릴 적립 자체가 없음 (예정 적립은 이 트랜잭션에서만 생김) |
 | 보상 실패 시 | 없음 | CompensationOutbox 저장 → 30초 폴링 재시도 (최대 5회) |
 
-> **(갱신)** 적립은 예정(PENDING)/확정(CONFIRM)/취소(CANCEL) 3단계로 분리됐고, 트리거도 order-service의 주문 확정이 아니라 payment-service의 결제 완료/정산이다. 발행은 `OutboxDispatchListener`가 커밋 직후(`AFTER_COMMIT`) 같은 스레드에서 수행하며, Kafka 발행 자체도 브로커 ack까지 블로킹 대기(`PointEarnEventPublisher`, 최대 5초)한다: "Kafka라서 비동기/응답 시간 무관"은 현재 구현과 다르다. 확정/취소가 어떻게 일어나는지는 바로 아래 "정산 배치" 참고.
+> **(갱신)** 적립은 예정(PENDING)/확정(CONFIRM)/취소(CANCEL) 3단계로 분리됐고, 트리거도 order-service의 주문 확정이 아니라 payment-service의 결제 완료/정산이다. 발행은 `OutboxDispatchListener`가 커밋 직후(`AFTER_COMMIT`) 같은 스레드에서 수행하며, Kafka 발행 자체도 브로커 ack까지 블로킹 대기(`PointEarnEventPublisher`, 최대 5초)한다. "Kafka라서 비동기/응답 시간 무관"은 현재 구현과 다르다. 확정/취소가 어떻게 일어나는지는 바로 아래 "정산 배치" 참고.
 
 <br>
 <br>
@@ -128,7 +128,7 @@ GongGuHaSong/
 
 <br>
 
-5분마다 마감된 공구를 성사/미달성으로 판정해, 그 공구의 결제를 확정(`SETTLED`) 또는 환불(`REFUNDED`)로 정리한다. 분산 락은 없다: 대신 아래 세 장치로 동시 인스턴스 경쟁을 막는다.
+5분마다 마감된 공구를 성사/미달성으로 판정해, 그 공구의 결제를 확정(`SETTLED`) 또는 환불(`REFUNDED`)로 정리한다. 분산 락은 없다. 대신 아래 세 장치로 동시 인스턴스 경쟁을 막는다.
 
 | 안전장치 | 막는 것 |
 |---|---|
@@ -147,7 +147,7 @@ k6(`load-test/8,9,10-*.js`)로 실제 동시 실행을 재현해 검증했다.
 | 10개 인스턴스 동시 실행 | HikariCP 풀 고갈: 7분 41초간 서비스 전체 영향 |
 | 단일 인스턴스, 500건 순차 처리 | 19.2초, 문제없음 |
 
-원인은 "건수"가 아니라 "동시 인스턴스 경쟁"이다. 데이터 정합성(이중 환불/포인트 과복구)은 끝까지 깨지지 않았다: 상세는 [`docs/PAYMENT_TROUBLESHOOTING.md`](docs/PAYMENT_TROUBLESHOOTING.md) 참고.
+원인은 "건수"가 아니라 "동시 인스턴스 경쟁"이다. 데이터 정합성(이중 환불/포인트 과복구)은 끝까지 깨지지 않았다. 상세는 [`docs/PAYMENT_TROUBLESHOOTING.md`](docs/PAYMENT_TROUBLESHOOTING.md) 참고.
 
 <br>
 <br>
