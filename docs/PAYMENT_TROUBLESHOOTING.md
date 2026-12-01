@@ -98,7 +98,7 @@ paymentRepository.save(payment);  // ② payment-db에 저장
 
 말로만 "문제될 수 있습니다"로는 부족합니다. 실제로 얼마나 누락되는지 수치를 뽑았습니다.
 
-두 가지를 각각 별도 테스트로 검증했습니다:
+두 가지를 각각 별도 테스트로 검증했습니다.
 
 | | 테스트 1: 동시성 검증 | 테스트 2: SAGA 보상 검증 |
 |---|---|---|
@@ -355,7 +355,7 @@ t6: Outbox 스케줄러 재시도: 100P 회수 → 잔액 14,700P ✅
 
 순서를 보장하려면 "Kafka 적립이 들어올 때까지 대기"하는 로직이 필요한데, Kafka 컨슈머가 언제 처리할지는 보장할 수 없습니다 (1초 후일 수도, 컨슈머가 밀려서 30초 후일 수도 있습니다). 동기 보상 흐름에서 비동기 이벤트를 기다리는 건 SAGA의 즉시 응답 원칙에 어긋납니다.
 
-대신 **최종 일관성(Eventual Consistency)** 전략을 씁니다:
+대신 **최종 일관성(Eventual Consistency)** 전략을 씁니다.
 - `SELECT FOR UPDATE`가 마이너스 잔액을 원천 차단 (잔액 부족이면 예외, 차감 거부)
 - 회수 실패 시 CompensationOutbox에 저장 → 30초 폴링 재시도 (최대 5회)
 - Kafka 적립이 들어온 후 재시도하면 회수 성공
@@ -857,7 +857,7 @@ user_id=?, version=? where id=? and version=?
 
 ### 처음에 낙관적 락을 선택한 이유
 
-포인트 적립(`earnPoints`)은 결제 흐름과 별개로 Kafka 이벤트를 통해 비동기로 실행됩니다. 설계 시점에서는 다음과 같이 판단했습니다:
+포인트 적립(`earnPoints`)은 결제 흐름과 별개로 Kafka 이벤트를 통해 비동기로 실행됩니다. 설계 시점에서는 다음과 같이 판단했습니다.
 
 1. **적립은 차감과 동시에 일어나지 않을 것입니다**: 주문 → Kafka 발행 → 소비까지 시간차가 있으니, 결제(차감)가 끝난 후에 적립이 실행될 거라고 예상했습니다.
 2. **적립은 충돌이 드물 것입니다**: 같은 사용자가 동시에 여러 건 주문하는 일은 드물고, 적립끼리 충돌할 일도 거의 없습니다.
@@ -905,7 +905,7 @@ public Point earnPoints(String userId, int amount, String description) {
 }
 ```
 
-`findByUserIdForUpdate()`는 `@Lock(LockModeType.PESSIMISTIC_WRITE)`로 선언된 JPA 메서드입니다:
+`findByUserIdForUpdate()`는 `@Lock(LockModeType.PESSIMISTIC_WRITE)`로 선언된 JPA 메서드입니다.
 
 ```java
 @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -913,7 +913,7 @@ public Point earnPoints(String userId, int amount, String description) {
 Optional<Point> findByUserIdForUpdate(@Param("userId") String userId);
 ```
 
-이렇게 바꾸면 `usePoints()`와 `earnPoints()`가 동시에 실행되어도 먼저 도착한 쪽이 행을 잠그고, 나중 쪽은 대기합니다:
+이렇게 바꾸면 `usePoints()`와 `earnPoints()`가 동시에 실행되어도 먼저 도착한 쪽이 행을 잠그고, 나중 쪽은 대기합니다.
 
 ```
 T1  usePoints():   SELECT ... FOR UPDATE → 행 잠금 → version=28
@@ -1019,7 +1019,7 @@ POST /payment (orderId=abc) → 타임아웃
 
 ### 결제 시스템이 전부 이렇게 하는 이유
 
-토스, 카카오페이, 네이버페이 등 실제 결제 시스템은 전부 멱등성 키 기반입니다. 이유는 단순합니다:
+토스, 카카오페이, 네이버페이 등 실제 결제 시스템은 전부 멱등성 키 기반입니다. 이유는 단순합니다.
 
 1. **네트워크는 본질적으로 불안정합니다**: 서버가 완벽해도 응답이 중간에 끊길 수 있습니다
 2. **클라이언트는 재시도할 수밖에 없습니다**: 타임아웃 시 재시도하지 않으면 사용자가 답이 없습니다
@@ -1137,7 +1137,7 @@ HikariPool-1 - Connection is not available, request timed out after 30000ms
 **원인**: `OutboxDispatchListener.dispatchAfterCommit()`은 `@TransactionalEventListener(phase = AFTER_COMMIT)`입니다. Spring은 이 콜백을 트랜잭션 커밋 직후, 그러나 JDBC 커넥션을 풀에 반환(`cleanupAfterCompletion`)하기 **이전**에 실행합니다. 그런데 이 리스너의 for 루프(`CompensationService.dispatch`)는 point/product-service로의 REST 호출과 `PointEarnEventPublisher.publish()`(`kafkaTemplate.send(...).get(5, SECONDS)`: 브로커 ack까지 최대 5초 블로킹)를 **같은 스레드에서 순차/동기**로 실행합니다. 즉 `refund()` 트랜잭션 하나가 커밋된 뒤에도, 그 커넥션은 이 블로킹 호출들이 끝날 때까지 계속 점유됩니다. 10개 인스턴스가 동시에 이 경로를 타자 기본 풀 크기(10)를 넘겨 전면 고갈로 이어졌습니다.
 
 ```java
-// CompensationService.dispatch()가 이미 의도를 주석으로 남겨뒀다: 지켜지지 않은 의도
+// CompensationService.dispatch()가 이미 의도를 주석으로 남겨뒀다. 지켜지지 않은 의도
 // "원격 호출은 트랜잭션 밖에서 하고(대기 중 커넥션 점유 방지), 상태만 새 트랜잭션으로 기록한다."
 ```
 `retryFailedCompensations()`(30초 스케줄러) 경로는 이 의도대로 트랜잭션 밖에서 호출되지만, `dispatchAfterCommit()` 경로는 AFTER_COMMIT이 커넥션 반환보다 먼저 실행된다는 Spring의 동작 때문에 같은 의도가 깨집니다.
