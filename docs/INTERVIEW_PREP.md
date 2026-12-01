@@ -59,6 +59,9 @@ Q. (꼬리) MySQL에서는 왜 가능한가?
 Q. (꼬리) SAGA 보상과 Kafka 적립이 동시에 일어나면 순서가 꼬이지 않나?
 > 꼬일 수 있다. 결제 실패 시 SAGA 보상(동기)이 적립 포인트를 회수하려 하는데, Kafka 적립(비동기)이 아직 안 들어왔으면 잔액 부족으로 회수가 실패한다. 하지만 마이너스로 빠지지는 않는다. `SELECT FOR UPDATE`가 잔액 부족이면 차감 자체를 거부하기 때문이다. 회수 실패 건은 CompensationOutbox에 저장되고, 30초마다 재시도한다. Kafka 적립이 들어온 후 재시도하면 회수 성공. 순서를 강제하지 않는 이유는, 동기 보상 흐름에서 비동기 이벤트를 기다리는 건 SAGA의 즉시 응답 원칙에 어긋나기 때문이다. 대신 최종 일관성(Eventual Consistency)으로 어떤 순서든 최종 잔액이 동일하게 수렴하도록 설계했다.
 
+Q. (꼬리) 지금도 "Kafka 적립은 비동기라 응답에 영향 없다"는 전제가 유효한가?
+> 아니다. compensation-settlement 리팩토링 이후로는 적립 트리거 자체가 order-service의 주문 확정이 아니라 payment-service의 결제 완료·정산(공구 성사/미달성 판정)으로 옮겨졌다. 발행도 order-service가 아니라 payment-service가 한다 — Outbox 행을 결제/정산과 같은 트랜잭션에 적재하고, 커밋 직후 `OutboxDispatchListener`가 `AFTER_COMMIT`에서 같은 스레드로 바로 발행한다. 그런데 그 발행(`PointEarnEventPublisher.publish`)이 `kafkaTemplate.send(...).get(5, SECONDS)`로 브로커 ack까지 동기 대기하기 때문에, "Kafka라서 비동기이고 응답 시간과 무관하다"는 설명은 이제 맞지 않는다. 최악의 경우 결제 생성·정산 배치 응답에 최대 5초까지 영향을 줄 수 있다. (k6로 직접 재현: 정산 배치를 여러 인스턴스가 동시에 돌리면 이 동기 호출들이 커넥션을 쥔 채 쌓여서 HikariCP 풀이 고갈됐다.)
+
 Q. Outbox 재시도가 중복 발송되면 포인트가 두 번 복구되지 않나?
 > 그래서 멱등성 키를 걸었다. 보상 호출이 point-service에서 커밋됐는데 응답만 유실되면 payment-service는 실패로 판단하고 Outbox에 쌓는다. 재시도가 그대로 나가면 이중 복구가 된다. 즉시 보상과 재시도가 같은 키를 쓰게 하고, point-service는 `point_history.idempotency_key`에 유니크 제약을 걸어서 이미 적용된 키면 잔액을 건드리지 않고 현재 잔액을 반환한다. 키 검사는 `SELECT FOR UPDATE`로 행 잠금을 잡은 뒤에 하기 때문에 같은 키의 동시 요청도 직렬화된다. 재고 복구도 같은 키를 문서에 남기고 `findAndModify` 조건으로 거른다.
 

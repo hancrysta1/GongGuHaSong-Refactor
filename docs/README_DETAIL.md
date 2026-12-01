@@ -55,6 +55,8 @@
   → 잔액 검증 후 즉시 차감, 실패 시 결제 자체를 중단해야 함
 ```
 
+> **(갱신)** 위 "포인트 적립" 흐름은 이후 바뀌었다. 트리거가 주문 확정이 아니라 결제 완료·정산(공구 성사/미달성)으로 옮겨졌고, 발행 주체도 order-service가 아니라 payment-service다(Outbox에 적재 후 `OutboxDispatchListener`가 `AFTER_COMMIT`에서 직접 발행). 그 발행 호출(`PointEarnEventPublisher`)이 Kafka 브로커 ack까지 `.get(5, SECONDS)`로 동기 대기하므로, "비동기라 결제 흐름에 영향 없음"은 더 이상 맞지 않는다.
+
 비동기(적립)와 동기(차감)가 같은 서비스 안에 있으면, Kafka consumer와 REST controller가 같은 포인트 잔액을 동시에 건드리는 구조가 된다. 분리하면 point-service는 포인트 데이터만 책임지고, payment-service는 결제 흐름(SAGA)만 책임진다.
 
 그리고 SAGA 보상 트랜잭션 관점에서도 분리가 자연스럽다. 결제가 실패하면 payment-service가 point-service에 "포인트 복구해줘"를 요청한다. 만약 둘이 같은 서비스라면, "결제 실패 → 자기 자신에게 포인트 복구 요청"이 되는데, 이건 보상 트랜잭션이 아니라 그냥 내부 롤백이다. 서비스가 분리되어 있어야 "서비스 A가 실패했을 때 서비스 B의 상태를 되돌린다"는 SAGA의 본래 구조가 성립한다.

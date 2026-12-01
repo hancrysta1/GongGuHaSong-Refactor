@@ -158,6 +158,8 @@ After (개선).
 - 비동기 처리 시 잔액 부족인데 결제가 진행되는 정합성 문제 발생
 - 반면 적립은 실패해도 나중에 보상 가능 → 비동기(Kafka) 적합
 
+> **(갱신)** "적립은 비동기라 영향 없다"는 전제는 현재 구현과 다르다. 적립 발행(`PointEarnEventPublisher`)이 `kafkaTemplate.send(...).get(5, SECONDS)`로 브로커 ack까지 동기 대기하고, 이 호출이 결제/정산 트랜잭션의 `AFTER_COMMIT` 리스너(`OutboxDispatchListener`)에서 같은 스레드로 실행되므로 결제·정산 응답 시간에 최대 5초까지 영향을 줄 수 있다.
+
 ### 6. 포인트 동시성 제어 — DB 비관적 락 → Redis 분산 락
 
 **DB 비관적 락 (`PointService`)**
@@ -225,6 +227,8 @@ public Point usePoints(String userId, int amount, String description) {
 | Kafka (비동기 이벤트) | 주문 → 포인트 적립, 랭킹 갱신, 재고 예약 | 팬아웃, 장애 격리, 순서 보장 불필요 |
 | REST (동기 호출) | 결제 → 포인트 사용/환불 (SAGA 보상 트랜잭션 포함) | 즉시 응답(잔액 확인) 필요, 실패 시 역순 보상 |
 | WebSocket (클라이언트 푸시) | 실시간 랭킹, 주문 알림 | 브라우저에 즉시 반영 |
+
+> **(갱신)** 포인트 적립 행은 발행 주체가 order-service가 아니라 결제 완료·정산 시점의 payment-service(Outbox + `AFTER_COMMIT`)로 바뀌었고, 그 발행 호출 자체도 동기 블로킹이다. 위 표의 "Kafka = 비동기 이벤트"는 랭킹 갱신·재고 예약에는 맞지만, 현재 적립 경로에는 적용되지 않는다.
 
 ---
 
